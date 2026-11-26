@@ -1,0 +1,2 @@
+0.0.0.0
+https://github.com/bgunn9in/free-magic/releases
