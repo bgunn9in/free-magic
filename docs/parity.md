@@ -182,3 +182,21 @@ Installed the 0.1.0.19 lab build with the public lab feed and certificate pin in
 The guest retained the 0.1.0.19 registry profile, keyboard name, battery saver setting, and lab feed selection after restart. The running filter matched the bundled SYS hash. The virtual A1843 reported 61% charge over USB, and another update check reported that 0.1.0.20 was current. The 0.1.0.19 updater's temporary installer file survived the restart. The guest logged one unexpected reboot with Kernel-Power 41, EventLog 6008, and `BugcheckCode=0`. The cause remains open. The host A1843 Bluetooth node was healthy with Magic Utilities running. The evidence is in `build/update-public-0119-0120/verification.txt`. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46043613297)
 
 > Resume Free Magic from checkpoint 59. Investigate the unexpected QEMU reboot. When the next lab release is available, repeat the public update from 0.1.0.20 and verify profile retention and installer download cleanup. Keep Microsoft signing deferred and preserve the host Bluetooth pairing.
+
+### 60. Instrumented QEMU restart controls
+
+Two overlays of the recovered 0.1.0.20 guest ran under QEMU 11.1.0 with TCG and no network. The filter was running with a virtual USB A1843 in one overlay and stopped with no virtual A1843 in the other. Each Windows restart generated one expected QMP `guest-reset`. Both guests returned to the desktop. The new Windows event logs showed the requested restart and no new events 41 or 6008. The QEMU logs showed no triple fault or watchdog event. The original Windows event log showed a clean requested restart followed by an unexpected interruption during the next boot. The saved events do not identify the cause. Raw QMP, CPU and guest logs are in `build/vm/restart-check`.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 60. Repeat the 0.1.0.19 to 0.1.0.20 driver replacement in a fresh overlay with QMP and CPU reset logging enabled. Preserve the host Bluetooth pairing and keep Microsoft signing deferred.
+
+### 61. Restart after replacing the driver offline
+
+In a fresh 0.1.0.19 guest, Free Magic was running with the virtual USB keyboard when the published 0.1.0.20 lab installer was started from a virtual CD. The installer requested a restart to finish replacing the filter. QMP recorded one expected guest reset. Windows returned to the desktop with 0.1.0.20 registered and the filter running. The guest event log showed no new 41 or 6008 events. This run exercised driver replacement with the released package.
+
+> Resume Free Magic from checkpoint 61. Repeat the 0.1.0.19 to 0.1.0.20 update from GitHub with QMP and CPU reset logging enabled. Compare the restart with checkpoint 59. Preserve the host Bluetooth pairing and keep Microsoft signing deferred.
+
+### 62. Instrumented replay of the public update
+
+A fresh guest downloaded the published 0.1.0.20 installer through the pinned 0.1.0.19 updater. The guest verified Authenticode and matched the release SHA-256. The registry profile matched before installation and after restart. QMP recorded one expected guest reset, and the guest came back with the Free Magic filter running. The four instrumented runs did not reproduce the additional restart from checkpoint 59. Its cause remains open. The existing `abandoned_update_cleanup` test passed in Release. GitHub still lists 0.1.0.20 as the newest lab release. Logs are in `build/vm/restart-check/verification.txt`, and the replay guest with 0.1.0.20 is in `build/vm/restart-check/public`.
+
+> Resume Free Magic from checkpoint 62 after a newer lab release is published. Use the saved 0.1.0.20 guest to verify the public HTTPS update, profile retention after restart, and cleanup of the new download directory. Keep QMP and CPU reset logging enabled, preserve the host Bluetooth pairing, and keep Microsoft signing deferred.
