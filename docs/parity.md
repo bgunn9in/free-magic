@@ -128,3 +128,21 @@ The guest probe now wakes the USB-backed Bluetooth emulator with a battery query
 The guest uninstaller removed the installed autostart entry from the second account's loaded hive and preserved its unrelated entry. Windows no longer listed the Free Magic driver packages, executable, or uninstall entry. The test confirmed that the original profile bytes survived the upgrade and uninstall. Debug, Release, WDK checks, and the local Authenticode tests passed. Microsoft signing and a published in-app update remain pending.
 
 > Resume Free Magic 0.1.0.20 from checkpoint 50. Repeat the combined Bluetooth input, charge, and peer-reconnect checks on a stable fixture while preserving the host pairing. Run the hosted Windows checks when the changes reach GitHub. When the Microsoft-signed package is available, check it with Secure Boot and memory integrity enabled and verify the published in-app update and profile retention.
+
+### 51. Hosted Windows CI
+
+Commit `91de54e` reached `main`. Both GitHub Actions jobs passed, including the application suite and updater cleanup tests in Debug and Release. [Windows tests](https://github.com/bgunn9in/free-magic/actions/runs/46030370643)
+
+> Resume Free Magic 0.1.0.20 from checkpoint 51. Use the isolated guest for a combined Bluetooth input, battery, and reconnect run. Verify the failure dialog on a rejected command and check that the guest pairing remains saved.
+
+### 52. Bluetooth rejection dialog
+
+The first guest stopped at sign-in. An earlier snapshot booted in a new disk layer and accepted the test driver. USB selective suspend was disabled on AC in that guest to keep the virtual radio available. The emulator rejected the factory reset command. The screenshot shows the final warning that Windows kept the pairing, and the Windows Bluetooth API still reported the fixture as remembered. The automatic dialog lookup missed the warning window.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 52. Send all 25 strokes and read the battery before and after Bluetooth reconnect in the same guest. Verify that the fixture uses its existing key.
+
+### 53. Combined Bluetooth run with the existing pairing
+
+The isolated Windows guest registered all 25 presses and releases and read 82% charge before disconnect. Windows then accepted a connection initiated by the virtual keyboard, which authenticated and reopened HID channels 0x0011 and 0x0013. The guest registered all 25 strokes and 82% charge again. The virtual keyboard's saved key file had the same SHA-256 before and after reconnect. The emulator supplied the keyboard class on incoming connections and handled the controller's QoS request. The host still showed the A1843 Bluetooth HID node as OK with Magic Utilities running.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 53 when the Microsoft-signed package and published installer are available. Verify the driver with Secure Boot and memory integrity enabled. Run the built-in update and compare the saved profile before and after installation. Preserve the host Bluetooth pairing.
