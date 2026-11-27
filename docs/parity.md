@@ -200,3 +200,9 @@ In a fresh 0.1.0.19 guest, Free Magic was running with the virtual USB keyboard 
 A fresh guest downloaded the published 0.1.0.20 installer through the pinned 0.1.0.19 updater. The guest verified Authenticode and matched the release SHA-256. The registry profile matched before installation and after restart. QMP recorded one expected guest reset, and the guest came back with the Free Magic filter running. The four instrumented runs did not reproduce the additional restart from checkpoint 59. Its cause remains open. The existing `abandoned_update_cleanup` test passed in Release. GitHub still lists 0.1.0.20 as the newest lab release. Logs are in `build/vm/restart-check/verification.txt`, and the replay guest with 0.1.0.20 is in `build/vm/restart-check/public`.
 
 > Resume Free Magic from checkpoint 62 after a newer lab release is published. Use the saved 0.1.0.20 guest to verify the public HTTPS update, profile retention after restart, and cleanup of the new download directory. Keep QMP and CPU reset logging enabled, preserve the host Bluetooth pairing, and keep Microsoft signing deferred.
+
+### 63. Lab build 0.1.0.21
+
+Built the x64 Release application and lab installer. All six application tests and the standalone update cleanup test passed. Signed the installer with the existing Free Magic Local Test certificate, kept the publisher pin from 0.1.0.20 and reused the same signed driver payload. The installer SHA-256 is `e80599908621ddc52a041dfe306be411c7c941e020c90003f055a4c677a6b7a0`.
+
+> Resume Free Magic from checkpoint 63. Publish the signed 0.1.0.21 lab installer, verify the public download SHA-256, then advance the lab manifest to 0.1.0.21.
