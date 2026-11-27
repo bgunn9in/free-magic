@@ -2,7 +2,7 @@
 
 [Русская матрица и полный журнал контрольных точек](parity.ru.md)
 
-The reference configuration is Magic Keyboard Utilities 3.1.6.1 with its 3.1.5.3 driver on a Russian-layout A1843. Free Magic targets Windows 11 x64. Record the Windows build, app and driver versions, transport, expected behavior, and observed result for each hardware test. The current [0.1.0.19 lab prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.19) uses a test-signed driver.
+The reference configuration is Magic Keyboard Utilities 3.1.6.1 with its 3.1.5.3 driver on a Russian-layout A1843. Free Magic targets Windows 11 x64. Record the Windows build, app and driver versions, transport, expected behavior, and observed result for each hardware test. The current lab build uses a test-signed driver. [Free Magic 0.1.0.21](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.21)
 
 ## Feature matrix
 
@@ -206,3 +206,33 @@ A fresh guest downloaded the published 0.1.0.20 installer through the pinned 0.1
 Built the x64 Release application and lab installer. All six application tests and the standalone update cleanup test passed. Signed the installer with the existing Free Magic Local Test certificate, kept the publisher pin from 0.1.0.20 and reused the same signed driver payload. The installer SHA-256 is `e80599908621ddc52a041dfe306be411c7c941e020c90003f055a4c677a6b7a0`.
 
 > Resume Free Magic from checkpoint 63. Publish the signed 0.1.0.21 lab installer, verify the public download SHA-256, then advance the lab manifest to 0.1.0.21.
+
+### 64. Public lab release 0.1.0.21
+
+Published the installer, public certificate and checksum list as a GitHub prerelease. Downloaded the installer over HTTPS and matched its SHA-256 against the local file and the GitHub asset digest. Verified that the public lab manifest serves 0.1.0.21 and that the three regular channels still serve `0.0.0.0`. [GitHub prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.21)
+
+> Resume Free Magic from checkpoint 64. Start the saved 0.1.0.20 guest in a new overlay and capture the registry profile and existing temporary directories before checking for the update.
+
+### 65. Baseline in the saved 0.1.0.20 guest
+
+Started the saved guest in a new QEMU overlay with the virtual USB A1843 fixture, QMP event recording and CPU reset logging. Confirmed the installed 0.1.0.20 binary and saved the registry profile, lab channel and storage setting. The guest already contained one installer download directory from an earlier run.
+
+> Resume Free Magic from checkpoint 65. Trigger the update in the running 0.1.0.20 app and record the new download directory, Authenticode status and SHA-256 before accepting the installer prompt.
+
+### 66. Download through the built-in updater
+
+The 0.1.0.20 app offered 0.1.0.21 from the public lab channel. The guest recorded the new installer directory and its `Owner` marker. Authenticode was valid, the publisher certificate matched the expected thumbprint, and the downloaded file matched the public release SHA-256.
+
+> Resume Free Magic from checkpoint 66. Accept the guest UAC prompt, verify the installed 0.1.0.21 application and request a Windows restart with the QMP recorder still attached.
+
+### 67. Installation in the guest
+
+After guest UAC approval, Windows reused the existing driver package and installed 0.1.0.21. The installed binary SHA-256 matched the build, and Windows registered the new version. The first version probe ran while setup was still active and saw 0.1.0.20. A probe after setup finished confirmed 0.1.0.21.
+
+> Resume Free Magic from checkpoint 67. Restart the same guest, compare the registry profile, verify the filter and track the exact new download directory through app startup. Check the QMP, CPU and Windows event logs for unexpected resets.
+
+### 68. Profile retention and download cleanup after restart
+
+After restarting Windows, the binary profile, display name, battery saver, update channel and storage settings matched the 0.1.0.20 baseline. The filter was running and the driver hash matched the signed payload. The 0.1.0.21 download directory was present before the app started and disappeared after launch. The one directory from the older run remained. QMP recorded one expected `guest-reset`. Windows recorded event 1074 and no new events 41 or 6008. The CPU log showed no triple fault or watchdog action. The unexpected reboot from checkpoint 59 did not recur and its cause remains unknown. The host Bluetooth A1843 remained present with Magic Utilities running. Raw logs and `verification.txt` are in `build/vm/update-0120-0121`. [Debug and Release CI](https://github.com/bgunn9in/free-magic/actions/runs/46079473164)
+
+> Resume Free Magic 0.1.0.21 from checkpoint 68. When the host is available for power tests, compare both `SelectiveSuspendOn` variants through S3 and S4 with Lightning connected before sleep. Check for Modern Standby support before scheduling a separate run. Preserve the working host Bluetooth pairing and keep Microsoft signing deferred.
