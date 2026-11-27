@@ -1,41 +1,49 @@
-# Стенд QEMU для Free Magic A1843
+# QEMU tests for Free Magic
 
-Прогон рассчитан на отдельную Windows 11 с тестовой подписью и виртуальной A1843 с адресом `02:FA:00:00:00:06`. Последний проверенный образ и команда запуска сохранены в `build/vm/accept-0117/clean`. Его QMP использует `127.0.0.1:4493`, а радио Bumble — `127.0.0.1:33243`. Фикстуры и зависимости сохранены в `build/vm/bluetooth-virtual`. Диски старых веток удалены, их журналы сохранены.
+[Русская версия](README.ru.md)
 
-1. Включите `FREE_MAGIC_QEMU_TESTS` в CMake и соберите `free_magic_guest_test.exe`. Подключите его к гостю под именем `D:\GuestQA.exe`.
-2. Войдите в гостевую Windows, установите тестовый фильтр и сопрягите виртуальную A1843. Закройте Free Magic, чтобы измеритель сам передавал профиль.
-3. В виртуальном радио используйте `key_reports(RELEASE, BATTERY)` из `reports.py` для команды `keys`. Отправляйте отчёты через HID-канал с интервалом 80 мс. Канал управления также принимает `status`, `accept`, `reject`, `silent` и `peer-reconnect`.
-4. Запустите `python tests/qemu/run.py build/vm/accept-0117/clean`. Перед запуском убедитесь, что гостевой экран разблокирован, активна английская раскладка и запуск ВМ пишет COM1 в `qemu-desktop-serial.log`.
+The runner needs an isolated Windows 11 VM with a test-signed Free Magic filter and an unlocked desktop. Use an English input layout to run commands in the guest. The lab directory passed to `run.py` must contain a `qmp.py` helper and the `qemu-desktop-serial.log` file that receives COM1 output. The lab VM images and Bumble radio under `build/vm/` live in the local workspace.
 
-Измеритель ожидает события Win32 при нажатии и отпускании F1–F19, назначенных Fn, Eject и модификаторов. Он также проверяет заряд и результаты команд Bluetooth, включая потерю подтверждения сброса. Физическое переключение транспорта, мощность и сценарии сертификации проверяются на выделенном оборудовании.
+## Bluetooth
 
-Для медленного прогона под TCG гостевой измеритель принимает `input --slow-input` и `usb-input --slow-input`. Этот режим ждёт до 45 секунд и заканчивает замер, когда получены все нажатия и отпускания.
+1. Configure CMake with `-DFREE_MAGIC_QEMU_TESTS=ON`. Build `free_magic_guest_test.exe` and mount it in the guest as `D:\GuestQA.exe`.
+2. Pair the virtual A1843 at `02:FA:00:00:00:06` in the guest. Close the Free Magic app so the probe can send its own profile to the filter.
+3. Start the radio on `127.0.0.1:33243`. Its `keys` command sends `key_reports(RELEASE, BATTERY)` from `reports.py` at 80 ms intervals over the HID channel. The runner also uses `status`, `accept`, `reject`, `silent`, and `peer-reconnect`.
+4. Start QEMU with the QMP helper and serial logging, then run the test. The local lab at `build/vm/accept-0117/clean` uses QMP port `4493`.
 
-Для проверки установки поместите на гостевой диск каталоги `D:\Old` и `D:\New` с приложениями 0.1.0.7 и 0.1.0.8, соответствующими драйверами и текущим установщиком. В гостевой Windows добавьте тестовые сертификаты и выполните `installer.ps1 clean` и `installer.ps1 update` с правами администратора. Для теста гибернации запустите `hibernate.cmd` в обычном сеансе. Сохраните COM1 и журнал радио до запуска ВМ после S4, затем проверьте PID и повторите `run.py`. Удаление проверяет `installer.ps1 uninstall`.
+```powershell
+python tests/qemu/run.py build/vm/accept-0117/clean
+```
 
-Если виртуальное радио приостанавливает приём HID, оставьте штатный `DevicePairingWizard.exe` в фоне во время прогона. Стенд использует его только для обнаружения устройств.
+The probe checks Windows key presses and releases for F1–F19, Fn, Eject, and modifiers. It reads the battery and exercises Bluetooth control, including a missing reset acknowledgment. For a slow TCG guest, the input probe supports `input --slow-input` or `usb-input --slow-input`. This gives Windows up to 45 seconds and returns once it sees all expected key releases.
 
-### Проводное подключение и переходы
+If the virtual Bluetooth radio stops forwarding HID, leave the Windows `DevicePairingWizard.exe` open in the guest to keep discovery running.
 
-Запустите `python tests/qemu/usb_keyboard.py`. Добавьте к той же ВМ второй usbredir-канал.
+## USB and transport changes
 
-~~~text
+Start `python tests/qemu/usb_keyboard.py` and add the usbredir channel to the VM.
+
+```text
 -chardev socket,id=labkbd,host=127.0.0.1,port=33244
 -device usb-redir,chardev=labkbd,bus=usb.0,id=virtualkeyboard,msos-desc=off
-~~~
+```
 
-Режим `run.py PATH --usb` подключает виртуальную USB-клавиатуру, проверяет 25 нажатий и отпусканий и читает заряд через отдельную HID-коллекцию. Режим `--dual` сначала проверяет переходы. Команда `hold` на виртуальном радио удерживает физическую левую Option. Команда `disconnect` разрывает соединение и блокирует новое исходящее соединение Windows до `peer-reconnect`. В проводном тесте те же действия выполняются через порт 33245. Перед запуском закройте окно Free Magic и откройте мастер добавления устройств в гостевой Windows, если USB-контроллер виртуального радио уходит в сон.
+Run `python tests/qemu/run.py <lab-directory> --usb` for 25 key presses and releases and a reading from the separate HID battery collection. Use `--dual` to check changes between Bluetooth and USB. The Bluetooth `hold` command holds the physical left Option key. `disconnect` drops the link and blocks incoming connections from Windows until `peer-reconnect`. The USB command channel is at `127.0.0.1:33245`.
 
-Оба эмулятора работают через loopback. USB-фикстура содержит клавиатурную коллекцию и коллекцию батареи. Дополнительные коллекции физической клавиатуры в этот сценарий не входят.
+Both emulators use loopback. The USB fixture implements the keyboard and battery collections. Real hardware tests cover the other HID collections, power draw, and physical transport changes.
 
-### Русская раскладка и AltGr
+## Russian layout and AltGr
 
-Установите в гостевую Windows бесплатный пакет Magic Keyboard Layouts. Режим `run.py PATH --altgr` проверяет раскладку `a0000419` и пресет Windows. Ввод E должен дать букву «у», а правая Command вместе с 8 должна дать «₽». Тест проверяет текст в поле ввода Windows по Bluetooth и USB. [Раскладка Russian (Magic Utilities)](https://magicutilities.net/magic-keyboard/help/keyboard-layouts/layout-mu?layout=Russian)
+Install Magic Keyboard Layouts in the guest. Run `python tests/qemu/run.py <lab-directory> --altgr` to test layout `a0000419` and the Windows preset over both transports. Windows should receive `у` from E and `₽` from right Command + 8. The Bluetooth radio's `altgr` command sends `altgr_reports(RELEASE)` at 80 ms intervals and returns `Sent altgr`. The USB fixture has its own `altgr` command. [Russian Magic Keyboard layout](https://magicutilities.net/magic-keyboard/help/keyboard-layouts/layout-mu?layout=Russian)
 
-Добавьте в обработчик виртуального Bluetooth-радио команду `altgr`. Она отправляет `altgr_reports(RELEASE)` из `reports.py` с интервалом 80 мс и отвечает `Sent altgr`. USB-фикстура поддерживает этот сценарий через порт 33245.
+## Battery alerts and reminders
 
-### Пороги заряда и напоминания
+Start from a separate VM layer with the test filter installed, and connect the USB fixture. Include [battery-alerts.ps1](battery-alerts.ps1) on the ISO as `D:\BatteryQA.ps1` and the app under test as `D:\Settings.exe`. Sign in to the guest and run `python tests/qemu/run.py <lab-directory> --battery`.
 
-На отдельном слое ВМ с установленным тестовым фильтром подключите USB-фикстуру. Добавьте на ISO `tests/qemu/battery-alerts.ps1` под именем `D:\BatteryQA.ps1` и проверяемое приложение под именем `D:\Settings.exe`. Войдите в гостевую Windows и запустите `python tests/qemu/run.py PATH --battery`.
+The fixture sends 61%, 10%, 5%, and 100% through the USB HID battery collection. The test checks dialog text, the saved 15-minute reminder, the restart while that reminder is pending, the dialog after the reminder is due, and the option to hide the low-battery dialog. It changes the stored timestamp to make the reminder due, then restores the original guest settings.
 
-Фикстура передаёт приложению 61%, 10%, 5% и 100% через HID-интерфейс батареи. Гостевой тест проверяет текст диалогов, сохранение 15-минутного напоминания, подавление до срока при перезапуске, показ после срока и отключение диалога низкого заряда. Наступление срока воспроизводится через сохранённую отметку времени в тестовом профиле. Исходные значения профиля восстанавливаются в конце.
+## Install, update, and resume
+
+The Windows guest installation fixture uses `D:\Old` and `D:\New` for the 0.1.0.7 and 0.1.0.8 packages, their drivers, and the installer script. In the guest, import the matching public test certificates and run `installer.ps1 clean`, `installer.ps1 update`, and `installer.ps1 uninstall` as administrator.
+
+For S4, run `hibernate.cmd` in a regular guest session. Save the COM1 and radio logs before starting the VM again. Verify the restored session and process ID, then rerun the input test.

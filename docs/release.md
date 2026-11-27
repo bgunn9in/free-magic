@@ -1,55 +1,72 @@
-# Приёмка Free Magic для Windows 11
+# Installing, signing, and validating Free Magic
 
-## Лабораторная установка
+[Русская версия](release.ru.md)
 
-Проверяйте этот архив на отдельной Windows 11 x64 с тестовым режимом и снимком системы. Для установки требуется разрешение UAC. В гостевой Windows с правами администратора добавьте открытый лабораторный сертификат из архива в оба хранилища. [Тестовый режим Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option)
+## Lab installation
 
-~~~powershell
+Use an isolated Windows 11 x64 system or VM with test signing enabled. Take a snapshot before installing in a VM. If Magic Keyboard Utilities is installed on the test system, follow the migration steps below.
+
+Download the ZIP and its SHA-256 file from the same release. In the downloads directory, run PowerShell and compare the result with the matching line in the checksum file. [Free Magic releases](https://github.com/bgunn9in/free-magic/releases) · [Windows test signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option)
+
+```powershell
+Get-FileHash .\FreeMagic-A1843-Windows11-0.1.0.19-local-test.zip -Algorithm SHA256
+```
+
+Extract the ZIP. Open PowerShell as administrator in the extracted directory and add the public certificate to the test system.
+
+```powershell
 certutil -f -addstore Root .\Driver\FreeMagic-Test.cer
 certutil -f -addstore TrustedPublisher .\Driver\FreeMagic-Test.cer
-~~~
+```
 
-Откройте `Install.cmd`, затем запустите **Free Magic A1843** из меню «Пуск». Установщик подготавливает драйвер, добавляет ярлык и регистрирует приложение в «Установленных приложениях». При коде `3010` перезагрузите гостевую Windows. Удаление доступно в списке приложений Windows и оставляет профиль пользователя.
+Run `Install.cmd` and accept the UAC prompt. The installer stages the driver, adds a Start menu shortcut, and creates a Windows Installed apps entry. If setup reports `3010`, restart the test system. Open Free Magic A1843 from Start.
 
-## Локальная подпись
+Use Installed apps to remove Free Magic. Uninstall retains the user profile.
 
-На машине сборки один раз создайте личный сертификат для тестовой подписи. Для следующих сборок укажите отпечаток уже созданного сертификата. Закрытый ключ хранится в профиле пользователя. В пакет записывается только открытый `FreeMagic-Test.cer`. [Создание сертификата в PowerShell](https://learn.microsoft.com/en-us/powershell/module/pki/new-selfsignedcertificate)
+## Local test signing
 
-~~~powershell
+Create a personal code-signing certificate once on the build machine. Pass its thumbprint to reuse it in later builds. The private key stays in your user profile. The package contains the public `FreeMagic-Test.cer`. [New-SelfSignedCertificate](https://learn.microsoft.com/en-us/powershell/module/pki/new-selfsignedcertificate)
+
+```powershell
 $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free Magic Local Test' `
     -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 3072 `
     -KeyExportPolicy NonExportable -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
 & .\driver\build.ps1 -Runtime -TestCertificateThumbprint $certificate.Thumbprint
-~~~
+```
 
-Сборка подписывает `FreeMagicFilter.sys`, генерирует каталог по содержимому пакета и подписывает `FreeMagicFilter.cat` тем же сертификатом. Windows 11 загружает такой драйвер в режиме `TESTSIGNING`. Для загрузки при штатной политике подписи Windows требуется пакет с подписью Microsoft. [Политика подписи Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-)
+The script signs `FreeMagicFilter.sys`, generates the catalog from the package, then signs `FreeMagicFilter.cat` with the same certificate. Windows 11 loads this package in `TESTSIGNING` mode. Standard Windows installation requires a Microsoft-signed driver. [Windows kernel-mode signing policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-)
 
-## Миграция с Magic Keyboard Utilities
+## Migrate from Magic Keyboard Utilities
 
-1. Сохраните нужные назначения в Magic Keyboard Utilities и сделайте снимок тестовой Windows.
-2. Удалите **Magic Utilities** через «Установленные приложения» и перезагрузитесь. Установленная версия 3.1.6.1 отображается как **Magic Utilities - Version 3.1.6.1**. Бесплатные Magic Keyboard Layouts устанавливаются отдельным пакетом и могут использоваться дальше.
-3. Установите Free Magic, проверьте обычный ввод и назначьте клавиши в окне программы. Для основных проверок нужны Fn, Eject, F1–F19, обе стороны модификаторов, русский `AltGr` и показ батареи.
-4. Для возврата удалите Free Magic, перезагрузите Windows и установите прежний пакет Magic Keyboard Utilities.
+1. Record the mappings you want to keep. Take a snapshot if you use a VM.
+2. Remove Magic Utilities in Installed apps and restart Windows. Version 3.1.6.1 appears as Magic Utilities - Version 3.1.6.1. The separate Magic Keyboard Layouts package can stay installed.
+3. Install Free Magic. Check normal typing, Fn, Eject, F1–F19, modifiers on both sides, Russian AltGr, and the battery reading.
+4. To roll back, uninstall Free Magic, restart Windows, and reinstall Magic Keyboard Utilities.
 
-Установщик проверяет присутствие службы драйвера `MagicKeyboard` до изменения системы. Обновление Free Magic сохраняет профиль в выбранном хранилище, реестре или INI. При сбое установки скрипт восстанавливает заменённые файлы и удаляет новые пакеты Free Magic, добавленные этой попыткой. [Управление драйверами PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
+Setup checks for the `MagicKeyboard` driver service before changing the system. An update keeps the profile in the registry or INI file selected by the user. If setup fails, it restores files it replaced and removes driver packages it added in that attempt. [PnPUtil command syntax](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
 
-## Канал обновлений
+## Update channels
 
-Free Magic берёт данные по умолчанию из публичного каталога обновлений. В «Настройки → Настроить обновления…» можно выбрать стабильный, бета- или канал разработки, указать свой HTTPS-манифест и задать частоту проверки, включая интервал в два дня. «Проверить обновления» сразу обращается к каталогу, а «Проверить через браузер» открывает страницу выпусков. При обнаружении новой версии можно открыть её страницу или пропустить её в выбранном канале. [Публичные манифесты Free Magic](https://github.com/bgunn9in/free-magic/tree/main/updates)
+Use Settings → Update settings to select Stable, Beta, Development, or a custom HTTPS feed. The same dialog controls the check interval. Check for updates queries the feed immediately. Check in browser opens the release page. When the app finds a newer version, you can open its release page or skip that version for the selected channel. [Public channel manifests](https://github.com/bgunn9in/free-magic/tree/main/updates)
 
-Манифест содержит две строки UTF-8. Первая содержит версию `A.B.C.D`, вторая содержит HTTPS-адрес страницы выпуска. Сервер отдаёт файл с HTTP 200. Версия `0.0.0.0` обозначает пустой канал. Обновляйте соответствующий манифест после появления выпуска на странице.
+A feed is a two-line UTF-8 file served over HTTPS with status 200. The first line is the version `A.B.C.D`. The second is the HTTPS URL of the release page. `0.0.0.0` means the channel has no published release. Update the channel manifest after the corresponding release is public.
 
-Для встроенной установки соберите приложение с `-DFREE_MAGIC_UPDATE_PUBLISHER=<SHA-256-сертификата-издателя>`. На странице выпусков опубликуйте самодостаточный Authenticode-подписанный `FreeMagicSetup.exe` под тегом `vA.B.C.D`. Числовая версия файла в `VERSIONINFO` должна совпадать с версией манифеста. Установщик должен включать проверенный пакет драйвера с подписью Microsoft. Отпечаток относится к сертификату установщика, а подпись Microsoft относится к драйверу внутри него.
+For a built-in installation, build the app with `-DFREE_MAGIC_UPDATE_PUBLISHER=<publisher-certificate-SHA-256>`. Publish a standalone Authenticode-signed `FreeMagicSetup.exe` under tag `vA.B.C.D`. Its numeric `VERSIONINFO` must match the feed. Include a checked Microsoft-signed driver package inside the installer. The pinned certificate belongs to the installer publisher. Microsoft signs the driver in the package.
 
-Кнопка «Скачать и установить» доступна для штатного адреса каналов в сборке с заданным отпечатком. После нажатия Free Magic загружает файл по HTTPS, проверяет подпись Authenticode, отпечаток подписанта и версию файла. После проверки установщик запускается через Windows. С пустым отпечатком и для пользовательских каналов доступно открытие страницы выпуска.
+Download and install is available for the default feed URLs when the app has a publisher pin. The app downloads the EXE over HTTPS and verifies the Authenticode signature, signer certificate hash, and version before Windows starts it. With a custom URL or an empty pin, the app opens the release page.
 
-Проверочный исполняемый файл собирается командой `cmake -S tests/update -B build/update-acceptance`, затем `cmake --build build/update-acceptance --config Release`. Режим `verify <файл> <версия> <отпечаток>` проверяет подпись локального файла, а `download <HTTPS-адрес> <версия> <отпечаток>` добавляет проверку загрузки. Положительный результат даёт код `0`, отказ даёт код `1`.
+Build the update verifier with the commands below. Run `update_test.exe verify <file> <version> <thumbprint>` for a local EXE or `update_test.exe download <HTTPS-URL> <version> <thumbprint>` for a download. It returns `0` on success or `1` if verification fails.
 
-## Проверка выпуска с Secure Boot и HVCI
+```powershell
+cmake -S tests/update -B build/update-acceptance
+cmake --build build/update-acceptance --config Release
+```
 
-1. Соберите `driver\build.ps1 -Runtime` без `-TestSign` и сохраните `.inf`, `.sys` и `.cat` вместе. Сборка выполняет InfVerif и Inf2Cat.
-2. Запустите HLK для целевой версии Windows 11 на выделенном компьютере. Подключите A1843 по USB и по Bluetooth на этом стенде. Запустите применимые тесты устройства, включая HyperVisor Code Integrity Readiness, и соберите `.hlkx`. [Начало работы с Windows HLK](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/) · [Проверка совместимости с HVCI](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard)
-3. Отправьте `.hlkx` через Hardware Dev Center с привязанным EV-сертификатом. После получения пакета Microsoft проверьте каталог и драйвер командой `signtool verify /kp /v /c FreeMagicFilter.cat FreeMagicFilter.sys`. Используйте полученные файлы вместе при сборке установщика без `FreeMagic-Test.cer`. [Microsoft Partner Center](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/) · [Варианты подписи](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings)
-4. На чистой Windows 11 подтвердите `Confirm-SecureBootUEFI` и наличие значения `2` в `SecurityServicesRunning` класса `Win32_DeviceGuard` из `root\Microsoft\Windows\DeviceGuard`. Проверьте установку, загрузку фильтра и ввод на обоих транспортах с включёнными настройками безопасности. Повторите переходы кабель ↔ Bluetooth, гибернацию и удаление пакета. [Состояние VBS и HVCI в Windows](https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity)
+## Validate a release with Secure Boot and HVCI
 
-После установки подписанного Microsoft пакета запустите из PowerShell с правами администратора `driver\verify-release.ps1 -DriverDirectory <путь-к-пакету>`. Скрипт проверяет издателя каталога, принадлежность INF и SYS каталогу по политике подписи ядра, состояние Secure Boot и HVCI, параметры загрузки и совпадение SHA-256 установленного SYS.
+1. Run `.\driver\build.ps1 -Runtime` without `-TestSign`. Keep the INF, SYS, and CAT together. The script runs InfVerif and Inf2Cat.
+2. Use a separate machine with the target Windows 11 version to run HLK. Connect the A1843 over USB and Bluetooth. Run the applicable device tests, including HyperVisor Code Integrity Readiness, and save the `.hlkx`. [Windows HLK](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/) · [HVCI readiness test](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/driver-compatibility-with-device-guard)
+3. Submit the `.hlkx` through Hardware Dev Center with an EV certificate linked to the account. Verify the returned driver and catalog with `signtool verify /kp /v /c FreeMagicFilter.cat FreeMagicFilter.sys`. Build the installer with the returned driver files. The test certificate is only for lab packages. [Microsoft Partner Center](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/) · [Driver signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings)
+4. On a clean Windows 11 system, confirm that `Confirm-SecureBootUEFI` returns `True` and `SecurityServicesRunning` in `root\Microsoft\Windows\DeviceGuard` includes `2`. Install the package. Check that the filter loads, input works on both transports, the keyboard recovers when switching transports and after hibernation, and uninstall works. [Windows memory integrity and HVCI](https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity)
+
+After installation, run `.\driver\verify-release.ps1 -DriverDirectory <package-path>` as administrator. It checks the catalog signer, whether the INF and SYS match the catalog under kernel-mode signing policy, Secure Boot and HVCI, boot options, and the installed SYS hash.

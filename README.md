@@ -1,78 +1,66 @@
 # Free Magic
 
-Free Magic разрабатывается для Apple Magic Keyboard with Numeric Keypad A1843 и Windows 11 x64. Приложение и фильтр используют общее ядро переназначений на C++20.
+[Читать по-русски](README.ru.md)
 
-Лабораторные сборки и инструкции по установке доступны на странице выпусков. [Выпуски Free Magic](https://github.com/bgunn9in/free-magic/releases)
+Free Magic gives the Apple Magic Keyboard with Numeric Keypad (A1843) configurable keys on Windows 11 x64. It works over USB and Bluetooth. The settings app and the KMDF filter share a C++20 key mapper.
 
-## Сборка и проверка
+## Install a lab build
 
-Команды выполняются из корня проекта в PowerShell с Visual Studio 2022 и Windows SDK.
+The current prerelease uses a test-signed driver. Install it in a separate Windows 11 x64 test system or VM with test signing enabled. Use the installer and public certificate from the ZIP. If Magic Keyboard Utilities is installed on that system, follow the migration steps first. [Download a build](https://github.com/bgunn9in/free-magic/releases) · [Installation and migration guide](docs/release.md)
+
+## Use Free Magic
+
+### Key assignments
+
+Select a key in the Modifiers panel to change its role. Each key shows its physical label and current assignment. The Windows, macOS, and Magic Keyboard presets set the order of Control, Option, and Command on both sides. The preset menu also has swaps for Ctrl and Windows or Alt and Windows, the keypad equals fix, and the Fn + Space sleep shortcut.
+
+Set Fn Lock to choose whether F1–F12 send function keys or media commands without Fn. Eject and Clear have their own assignments. F16–F19 can launch a local file, shortcut, or entry from the Windows apps folder. Select Save to apply changes. Open Keyboard shortcuts to see what the current settings do with and without Fn. With the emoji option enabled, releasing Fn after tapping it opens the Windows picker. Fn + E works too.
+
+The Apple keyboard layouts button checks for Russian (Magic Utilities) and shows whether that layout is active for the window. It can open the official download or Windows Language & region settings. If Clear is assigned to Num Lock, the window tells you when Num Lock is off. It also reports when Windows Mouse Keys is enabled. The tray has an option to turn on Num Lock at startup. [Magic Keyboard Layouts](https://magicutilities.net/magic-keyboard/help/keyboard-layouts)
+
+### Connection and battery
+
+The main window shows the active transport and the filter status. If Windows detects the keyboard while the filter is unavailable, Free Magic shows both states. Click the battery indicator to refresh the reading. You can configure thresholds and choose which alerts show a dialog. A dialog can be snoozed for 15 minutes or hidden for that alert type. The app remembers both choices after a restart.
+
+Bluetooth, app shortcuts, battery alerts, and power settings are available from the Settings menu. On Bluetooth you can suspend the keyboard or set it to suspend on selected Windows events. Use Keyboard name to copy the Bluetooth name to your profile or write a name to the keyboard. Factory reset clears the pairing after the keyboard confirms the command. [Device controls and test results](docs/a1843.md#bluetooth-device-controls)
+
+A1843 recovery can restart Free Magic, restart the driver, or reinstall the device node. Driver and device operations may require UAC. Re-pairing is available when a single A1843 is active over Bluetooth. It removes the saved pairing and starts Windows pairing for the same keyboard. If Windows displays a code, type it on the A1843 and press Enter. The tray also opens the Windows pairing wizard and Bluetooth settings.
+
+### App preferences
+
+Settings has light, dark, and system themes, 23 interface languages, and a start-minimized option. Settings storage moves the profile and preferences between the Windows registry and `%APPDATA%\FreeMagic\A1843.ini`. Reset all settings clears the saved profile, preferences, and reminders. The Virtual desktop animations menu handles keyboard and app shortcuts separately and includes the Windows animation setting.
+
+## Build the app and run tests
+
+Run these commands from the repository root in PowerShell with Visual Studio 2022, the Windows SDK, and CMake.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-.\build\Release\free_magic_probe.exe
-.\build\Release\free_magic_probe.exe --usb-descriptors
-.\build\Release\free_magic_probe.exe --usb-battery
-.\build\Release\free_magic_probe.exe --bluetooth-battery
 .\build\Release\free_magic_settings.exe
 ```
 
-Консоль показывает активные транспорты A1843, их драйверы и HID-коллекции, проверяет доступ на чтение и строит несколько образцов отчёта в памяти по метаданным Windows. Образцы в клавиатуру не отправляются. Для повторного замера достаточно сменить подключение и запустить консоль ещё раз.
+Use `.\build\Release\free_magic_probe.exe` to list the transports, drivers, and HID collections Windows exposes. It checks read access and keeps its sample reports in memory.
 
-`--usb-descriptors` дополнительно выводит конфигурацию двух USB-интерфейсов напрямую через их USB-концентратор. Этот замер работает и со штатно подключённой Magic Utilities.
+| Probe flag | Result |
+| --- | --- |
+| `--usb-descriptors` | Reads both USB interface configurations through the USB hub. |
+| `--usb-battery` | Reads battery data from the HID collection on `USB MI_00`. |
+| `--bluetooth-battery` | Tries to read the Bluetooth HID battery report for up to 1.5 seconds when Windows exposes that collection. |
 
-`--usb-battery` читает заряд через отдельную HID-коллекцию интерфейса `USB MI_00`. Чтение и показ процента в окне Free Magic проверены на физической A1843 в гостевой Windows 11.
+## Build the filter
 
-`--bluetooth-battery` ждёт до 1500 мс входящий отчёт от отдельной Bluetooth HID-коллекции батареи, если Windows её предоставляет.
-
-Индикатор заряда в окне обновляется при нажатии. По USB и Bluetooth Free Magic запрашивает отчёт батареи через HID, когда Windows открывает соответствующую коллекцию. В окне оповещения можно отложить его на 15 минут или скрыть окна этого типа. Отложенное время и выбор типа сохраняются между запусками. [Оповещения Magic Utilities](https://magicutilities.net/magic-keyboard/help/battery-alerts)
-
-`free_magic_settings` сохраняет профиль для текущего пользователя и передаёт его фильтру `-Runtime`. Профиль позволяет назначать модификаторы, управлять Fn Lock, менять поведение Eject и Clear и включать исправления клавиш. Для F16–F19 можно выбрать локальный файл, ярлык или элемент из папки приложений Windows. Из трея доступны оповещения о заряде и запуск при входе в Windows. [Ход замеров и матрица приёмки](docs/a1843.md)
-
-В блоке «Модификаторы» клавиши показаны слева и справа от пробела. Вверху каждой клавиши указана её физическая надпись, внизу выделено текущее назначение. Нажмите клавишу на схеме, чтобы изменить роль Caps Lock, Fn, Control, Shift, Option или Command. Цвет выделяет индивидуальные назначения. Кнопка текущего пресета открывает схемы Windows, macOS и Magic Keyboard, перестановки Ctrl ↔ Windows и Alt ↔ Windows, исправление `=` на цифровом блоке и сон по Fn + пробел. Кнопка «Сохранить» передаёт изменения фильтру. [Документация Magic Utilities](https://magicutilities.net/magic-keyboard/help/modifier-mappings)
-
-В верхней панели показаны транспорт A1843, состояние фильтра и заряд. Если фильтр недоступен, окно показывает, обнаружила ли клавиатуру Windows. При пробуждении отдельно виден этап восстановления связи. Нажатие на индикатор обновляет заряд. Кнопка «Настройки…» открывает параметры Bluetooth, запуска приложений, оповещений и энергосбережения прямо из главного окна.
-
-В «Настройках» можно выбрать оформление, один из 23 языковых вариантов интерфейса и запуск свёрнутым в трей. «Хранение настроек» переносит сохранённый профиль и параметры между прежним разделом реестра и `%APPDATA%\FreeMagic\A1843.ini`. «Сбросить все настройки» сбрасывает профиль, параметры и напоминания приложения.
-
-Кнопка «Сочетания клавиш» показывает назначения F1–F19, модификаторов и специальных клавиш для текущих настроек окна. Таблица учитывает Fn Lock, назначение роли Fn и приложения F16–F19. Если Fn включает эмодзи, одиночное нажатие открывает панель Windows при отпускании. Сочетание Fn + E также доступно с этой настройкой. [Справочник клавиш Magic Utilities](https://magicutilities.net/magic-keyboard/help/key-mappings)
-
-Кнопка раскладок показывает, установлена ли **Russian (Magic Utilities)** и выбрана ли она для окна сейчас. Если раскладки нет, приложение предлагает установить бесплатные Magic Keyboard Layouts. Диалог также доступен из трея и открывает страницу загрузки и настройки «Язык и регион». [Официальная страница Magic Keyboard Layouts](https://magicutilities.net/magic-keyboard/help/keyboard-layouts)
-
-В меню «Анимация рабочих столов» отдельно управляется анимация сочетания Ctrl + Win + ←/→ и сочетаний, отправленных приложениями. Там же доступна общая настройка анимаций Windows. [Анимации рабочих столов](https://magicutilities.net/magic-mouse/help/misc/desktop-change-animations)
-
-Если Clear назначена на Num Lock и он выключен, окно подсказывает нажать Clear под F16. Если в Windows включено «Управление мышью» с цифрового блока, окно указывает на эту настройку специальных возможностей. В трее можно включить Num Lock при запуске приложения. [Цифровой блок в Magic Utilities](https://magicutilities.net/magic-keyboard/help/numpad-doesnt-work)
-
-Меню «Восстановление A1843» позволяет перезапустить Free Magic, перезапустить драйвер или переустановить узел клавиатуры через Windows. Для сна можно включить закрытие связи с фильтром и выбрать действие после пробуждения. Операции с узлом выполняются с подтверждением UAC. [Восстановление после сна](https://www.magicutilities.net/general-issues?catid=82&id=508%3Aissues-after-wake-up&view=article)
-
-В меню «Восстановление A1843» пункт «Повторить сопряжение A1843…» доступен для одной активной A1843 по Bluetooth. После подтверждения Free Magic удаляет её пару, находит клавиатуру по прежнему адресу, запускает сопряжение Windows и ждёт появления клавиатуры в фильтре. В окне виден каждый этап. Если Windows запросит код, введите его на A1843 и нажмите Enter. [Повторное сопряжение в Magic Utilities](https://magicutilities.net/magic-keyboard/help/re-pair-bluetooth-connection)
-
-Для ручного восстановления пункт «Сопряжение Bluetooth…» в трее открывает штатный мастер добавления устройств, а «Настройки Bluetooth Windows» открывают страницу управления подключениями.
-
-«Усыпить клавиатуру…» отправляет команду сна A1843 по Bluetooth через фильтр `-Runtime` версии `0.1.0.2` и выше. В подменю «Энергосбережение A1843» можно включить автоматическую отправку и выбрать события Windows. При подключении по USB команды и настройки энергосбережения недоступны. Доставка команды проверена в ВМ с виртуальной клавиатурой. [Энергосбережение в Magic Utilities](https://magicutilities.net/magic-keyboard/help/battery-saver) · [Замеры энергосбережения](docs/a1843.md#команда-энергосбережения-a1843)
-
-«Имя клавиатуры…» показывает имя Bluetooth из Windows. Его можно взять для локального профиля или записать имя из профиля в клавиатуру. При расхождении с сохранённым именем Free Magic предлагает сверить эти значения. «Сбросить A1843 к заводским настройкам…» после подтверждения клавиатуры удаляет её сопряжение из Windows. Команды сна, переименования и сброса проверены с фильтром `-Runtime` версии `0.1.0.6` на соединениях, инициированных Windows и виртуальной A1843. [Замеры управления клавиатурой](docs/a1843.md#управление-именем-и-сбросом-a1843)
-
-## Сборка фильтра
-
-[Лабораторная установка, миграция и приёмка выпуска](docs/release.md)
-
-[Матрица функциональности и точки продолжения](docs/parity.md)
-
-Скрипту нужен Windows SDK `10.0.26100.0` и содержимое пакета `Microsoft.Windows.WDK.x64` версии `10.0.26100.6584`. По умолчанию он ищет каталог `c` распакованного пакета в `build/wdk/kit/c`. Другой путь можно передать через `-WdkRoot`. [Пакет Microsoft](https://www.nuget.org/packages/Microsoft.Windows.WDK.x64/10.0.26100.6584)
+The build script uses Windows SDK `10.0.26100.0` and `Microsoft.Windows.WDK.x64` `10.0.26100.6584`. Extract the package so its `c` directory is at `build/wdk/kit/c`, or pass the directory to `-WdkRoot`. [Microsoft WDK package](https://www.nuget.org/packages/Microsoft.Windows.WDK.x64/10.0.26100.6584)
 
 ```powershell
-& .\driver\build.ps1
+& .\driver\build.ps1 -Runtime
 ```
 
-Скрипт создаёт `.sys`, INF и каталог и проверяет пакет через `InfVerif` и `Inf2Cat`. Параметры лабораторных сборок можно сочетать.
+The script builds the SYS and INF and uses InfVerif and Inf2Cat to check and catalog the package. Choose `-ObserveTransport` for ETW diagnostics or `-PreviewUsb` to test a fixed USB mapping. `-Runtime` accepts the profile from the settings app. For lab use, add `-TestSign` to generate a temporary certificate or `-TestCertificateThumbprint` to use an existing one. [Signing and release validation](docs/release.md#local-test-signing)
 
-- `-ObserveTransport` включает ETW-диагностику по USB и Bluetooth, включая открытие HID-каналов и исходящие команды сна и пробуждения, если их отправляет штатный стек.
-- `-PreviewUsb` включает диагностику и переназначение USB-клавиш по фиксированному профилю A1843.
-- `-Runtime` принимает профиль из приложения и использует его для распознанных USB- и Bluetooth-отчётов A1843.
-- `-TestSign` подписывает драйвер и каталог одноразовым тестовым сертификатом и добавляет открытый сертификат в пакет.
-- `-TestCertificateThumbprint` подписывает драйвер и каталог выбранным сертификатом из личного хранилища текущего пользователя. Повторные сборки могут использовать тот же ключ. [Локальная подпись](docs/release.md#локальная-подпись)
+## Project documentation
 
-Загрузку драйвера и физические нажатия проверяем в отдельной Windows 11 с административным доступом. [Проверка транспорта в гостевой Windows](docs/a1843.md#проверка-транспорта-в-гостевой-windows)
+- [A1843 protocol and transport tests](docs/a1843.md)
+- [Feature and hardware acceptance](docs/parity.md)
+- [QEMU test setup](tests/qemu/README.md)
