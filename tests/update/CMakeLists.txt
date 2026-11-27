@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(FreeMagicUpdateTest LANGUAGES CXX)
+add_executable(update_test updater.cpp ../../src/update_check.cpp ../../src/update_install.cpp)
+target_compile_features(update_test PRIVATE cxx_std_20)
+target_compile_definitions(update_test PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_include_directories(update_test PRIVATE ../../src)
+target_link_libraries(update_test PRIVATE winhttp wintrust crypt32 version shell32 ole32)

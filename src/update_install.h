@@ -1,0 +1,30 @@
+#pragma once
+
+#include <windows.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace free_magic {
+
+bool verify_update_installer(const wchar_t* path, HANDLE file, std::wstring_view version, std::wstring_view publisher);
+
+class UpdateInstaller {
+public:
+    UpdateInstaller() = default;
+    UpdateInstaller(const UpdateInstaller&) = delete;
+    UpdateInstaller& operator=(const UpdateInstaller&) = delete;
+    ~UpdateInstaller();
+
+    static std::unique_ptr<UpdateInstaller> download(std::wstring_view url, std::wstring_view version,
+                                                      std::wstring_view publisher);
+    static bool launch(HWND parent, std::unique_ptr<UpdateInstaller> installer);
+
+private:
+    std::wstring directory_;
+    std::wstring path_;
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+};
+
+} // namespace free_magic

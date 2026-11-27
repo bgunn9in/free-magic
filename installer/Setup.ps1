@@ -1,0 +1,212 @@
+[CmdletBinding()]
+param([switch]$Uninstall, [switch]$Lab)
+
+$ErrorActionPreference = 'Stop'
+$windowsPowerShell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+if (!([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $options = if ($Uninstall) { ' -Uninstall' } elseif ($Lab) { ' -Lab' } else { '' }
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"' + $options
+    exit (Start-Process -FilePath $windowsPowerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru).ExitCode
+}
+$install = Join-Path $env:ProgramFiles 'Free Magic A1843'
+$program = Join-Path $install 'FreeMagic.exe'
+$shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Free Magic A1843.lnk'
+$entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FreeMagicA1843'
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$startup = '"' + $program + '" --startup'
+$reboot = $false
+
+function Read-RegistryValue($path, $name) {
+    $key = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+    if ($key) {
+        try { $key.GetValue($name) }
+        finally { $key.Dispose() }
+    }
+}
+
+function Get-FreeMagicDriver {
+    Get-WindowsDriver -Online | Where-Object {
+        $_.Driver -match '^oem\d+\.inf$' -and $_.ProviderName -eq 'Free Magic' -and
+        [IO.Path]::GetFileName($_.OriginalFileName) -eq 'FreeMagicFilter.inf'
+    }
+}
+
+function Confirm-UnchangedFreeMagicDriver([string]$inf) {
+    $source = Split-Path -Parent $inf
+    $names = 'FreeMagicFilter.inf', 'FreeMagicFilter.cat', 'FreeMagicFilter.sys'
+    $hashes = @{}
+    foreach ($name in $names) { $hashes[$name] = (Get-FileHash -LiteralPath (Join-Path $source $name)).Hash }
+    $matching = @(Get-FreeMagicDriver | Where-Object {
+        $directory = Split-Path -Parent $_.OriginalFileName
+        foreach ($name in $names) {
+            $path = Join-Path $directory $name
+            if (!(Test-Path -LiteralPath $path -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $path).Hash -ne $hashes[$name]) { return $false }
+        }
+        return $true
+    })
+    if (!$matching.Count) { return $false }
+    $attached = @(Get-PnpDevice -PresentOnly | Where-Object {
+        $_.InstanceId -like 'USB\VID_05AC&PID_026C&MI_01\*' -or
+        $_.InstanceId -like 'BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\*'
+    })
+    if (!$attached.Count) { return $true }
+    $running = Get-CimInstance Win32_SystemDriver -Filter "Name='FreeMagicFilter'"
+    if (!$running -or $running.State -ne 'Running') { return $false }
+    $path = [Environment]::ExpandEnvironmentVariables($running.PathName.Trim('"'))
+    if ($path.StartsWith('\SystemRoot\', [StringComparison]::OrdinalIgnoreCase)) {
+        $path = Join-Path $env:SystemRoot $path.Substring(12)
+    } elseif ($path.StartsWith('\??\', [StringComparison]::Ordinal)) { $path = $path.Substring(4) }
+    if (![IO.Path]::IsPathRooted($path)) { $path = Join-Path $env:SystemRoot $path }
+    if (!($matching | Where-Object { (Join-Path (Split-Path $_.OriginalFileName -Parent) 'FreeMagicFilter.sys') -eq $path })) {
+        return $false
+    }
+    foreach ($device in $attached) {
+        $stack = (Get-PnpDeviceProperty -InstanceId $device.InstanceId -KeyName DEVPKEY_Device_Stack).Data
+        if ($device.Status -ne 'OK' -or !($stack -match '(?:^|\\)FreeMagicFilter$')) { return $false }
+    }
+    return $true
+}
+
+function Invoke-PnpUtil([string[]]$arguments, [string]$verifyUnchangedInf) {
+    & "$env:SystemRoot\System32\pnputil.exe" @arguments | Out-Host
+    $result = $LASTEXITCODE
+    if ($result -eq 3010) { $script:reboot = $true }
+    elseif ($result -eq 259 -and $verifyUnchangedInf -and (Confirm-UnchangedFreeMagicDriver $verifyUnchangedInf)) {
+        Write-Host 'The supplied driver package is already staged and active on connected A1843 devices.'
+    }
+    elseif ($result -ne 0) { throw "PnPUtil failed with exit code $result." }
+}
+
+$mutex = [Threading.Mutex]::new($false, 'Global\FreeMagicA1843Setup')
+$locked = $false
+try {
+    try { $locked = $mutex.WaitOne(0) }
+    catch [Threading.AbandonedMutexException] { $locked = $true }
+    if (!$locked) { throw 'Another Free Magic setup is running.' }
+    if ($Uninstall) {
+        Get-Process -Name FreeMagic -ErrorAction SilentlyContinue | Where-Object Path -eq $program | Stop-Process
+        foreach ($driver in Get-FreeMagicDriver) {
+            Invoke-PnpUtil @('/delete-driver', $driver.Driver, '/uninstall')
+        }
+        if ((Read-RegistryValue $run 'Free Magic') -eq $startup) {
+            Remove-ItemProperty -LiteralPath $run -Name 'Free Magic'
+        }
+        foreach ($path in @($program, (Join-Path $install 'Setup.ps1'), (Join-Path $install 'Version.txt'), $shortcut, $entry)) {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        if ((Test-Path -LiteralPath $install) -and !(Get-ChildItem -LiteralPath $install -Force)) {
+            Remove-Item -LiteralPath $install
+        }
+        Write-Host 'Free Magic removed. The user profile was retained.'
+    } else {
+        if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or [Environment]::OSVersion.Version.Build -lt 22000) {
+            throw '64-bit Windows 11 is required.'
+        }
+        if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\MagicKeyboard') {
+            throw 'Magic Keyboard Utilities driver is present. Uninstall Magic Keyboard Utilities and restart Windows before installing Free Magic.'
+        }
+        $source = Join-Path $PSScriptRoot 'FreeMagic.exe'
+        $versionFile = Join-Path $PSScriptRoot 'Version.txt'
+        $inf = Join-Path $PSScriptRoot 'Driver\FreeMagicFilter.inf'
+        $catalog = Join-Path $PSScriptRoot 'Driver\FreeMagicFilter.cat'
+        $version = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+        if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'Invalid bundle version.' }
+        if (!(Test-Path -LiteralPath $inf -PathType Leaf) -or !(Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw 'The application or driver package is missing.'
+        }
+        $signed = Get-AuthenticodeSignature -LiteralPath $catalog
+        if ($Lab) {
+            $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+                (Join-Path $PSScriptRoot 'Driver\FreeMagic-Test.cer'))
+            if (!$signed.SignerCertificate -or $signed.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
+                !(Test-Path "Cert:\LocalMachine\Root\$($cert.Thumbprint)") -or
+                !(Test-Path "Cert:\LocalMachine\TrustedPublisher\$($cert.Thumbprint)")) {
+                throw 'Trust the matching lab certificate in the isolated test Windows first.'
+            }
+        } elseif ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch
+            '(?:^|,\s*)CN=Microsoft Windows Hardware Compatibility Publisher(?:,|$)') {
+            throw 'A Microsoft-signed release driver is required. Use -Lab only in the test Windows.'
+        }
+        $previous = @(Get-FreeMagicDriver | ForEach-Object Driver)
+        $installedVersion = Read-RegistryValue $entry DisplayVersion
+        $oldStartup = Read-RegistryValue $run 'Free Magic'
+        $oldShortcut = if (Test-Path -LiteralPath $shortcut) { [IO.File]::ReadAllBytes($shortcut) }
+        $files = @('FreeMagic.exe', 'Setup.ps1', 'Version.txt')
+        New-Item -Path $install -ItemType Directory -Force | Out-Null
+        $stage = New-Item -Path (Join-Path $install ([Guid]::NewGuid().ToString('N'))) -ItemType Directory
+        $published = @()
+        $driverAttempted = $false
+        try {
+            foreach ($name in $files) {
+                $candidate = Join-Path $stage.FullName $name
+                Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $candidate
+                (Get-Item -LiteralPath $candidate -Force).IsReadOnly = $false
+            }
+            $driverAttempted = $true
+            Invoke-PnpUtil @('/add-driver', $inf, '/install') -verifyUnchangedInf $inf
+            Get-Process -Name FreeMagic -ErrorAction SilentlyContinue | Where-Object Path -eq $program | Stop-Process
+            foreach ($name in $files) {
+                $target = Join-Path $install $name
+                $candidate = Join-Path $stage.FullName $name
+                if (Test-Path -LiteralPath $target) {
+                    (Get-Item -LiteralPath $target -Force).IsReadOnly = $false
+                    [IO.File]::Replace($candidate, $target, "$candidate.old")
+                } else { [IO.File]::Move($candidate, $target) }
+                $published += $name
+            }
+            $shell = New-Object -ComObject WScript.Shell
+            $link = $shell.CreateShortcut($shortcut)
+            $link.TargetPath = $program
+            $link.WorkingDirectory = $install
+            $link.Save()
+            New-Item -Path $entry -Force | Out-Null
+            $command = '"' + $windowsPowerShell +
+                '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $install 'Setup.ps1') + '" -Uninstall'
+            foreach ($property in @{
+                DisplayName = 'Free Magic A1843'; DisplayVersion = $version; Publisher = 'Free Magic'
+                InstallLocation = $install; DisplayIcon = $program; UninstallString = $command
+            }.GetEnumerator()) {
+                New-ItemProperty -LiteralPath $entry -Name $property.Key -Value $property.Value -PropertyType String -Force | Out-Null
+            }
+            if ($oldStartup) { Set-ItemProperty -LiteralPath $run -Name 'Free Magic' -Value $startup }
+        } catch {
+            $failure = $_
+            try {
+                foreach ($name in $published) {
+                    $target = Join-Path $install $name
+                    $backup = Join-Path $stage.FullName "$name.old"
+                    if (Test-Path -LiteralPath $backup) { [IO.File]::Replace($backup, $target, "$backup.failed") }
+                    else { Remove-Item -LiteralPath $target -Force }
+                }
+                if ($published.Count) {
+                    if ($oldShortcut) { [IO.File]::WriteAllBytes($shortcut, $oldShortcut) }
+                    elseif (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut }
+                    if ($installedVersion) { Set-ItemProperty -LiteralPath $entry -Name DisplayVersion -Value $installedVersion }
+                    elseif (Test-Path -LiteralPath $entry) { Remove-Item -LiteralPath $entry }
+                }
+                if ($driverAttempted) {
+                    $newDrivers = @(Get-FreeMagicDriver | Where-Object Driver -NotIn $previous)
+                    foreach ($driver in $newDrivers) {
+                        Invoke-PnpUtil @('/delete-driver', $driver.Driver, '/uninstall')
+                    }
+                    if ($newDrivers.Count -and $previous.Count) { Invoke-PnpUtil @('/scan-devices') }
+                }
+            } catch {
+                throw "Installation failed: $failure. Rollback failed: $_. Backup directory: $($stage.FullName)"
+            }
+            Get-ChildItem -LiteralPath $stage.FullName -Force | Remove-Item -Force
+            Remove-Item -LiteralPath $stage.FullName
+            throw $failure
+        }
+        Get-ChildItem -LiteralPath $stage.FullName -Force | Remove-Item -Force
+        Remove-Item -LiteralPath $stage.FullName
+        Write-Host "Free Magic $version installed. Open Free Magic A1843 from Start."
+    }
+    if ($reboot) { Write-Host 'Restart Windows to complete the driver change.'; exit 3010 }
+} finally {
+    if ($locked) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+}
