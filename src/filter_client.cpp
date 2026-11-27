@@ -105,6 +105,21 @@ bool FilterClient::canControlBluetooth() const
     return bluetoothTarget() != nullptr;
 }
 
+std::unique_ptr<FilterClient> FilterClient::duplicateBluetooth() const
+{
+    const auto target = bluetoothTarget();
+    if (!target) return {};
+    auto copy = std::make_unique<FilterClient>();
+    auto& connection = copy->connections_.emplace_back();
+    connection.transport = Transport::bluetooth;
+    const auto process = GetCurrentProcess();
+    if (!DuplicateHandle(process, target, process, &connection.handle, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+        copy->connections_.clear();
+        return {};
+    }
+    return copy;
+}
+
 bool FilterClient::suspendBluetooth() const
 {
     return bluetoothCommand(suspendBluetoothKeyboard, nullptr, 0) == ERROR_SUCCESS;

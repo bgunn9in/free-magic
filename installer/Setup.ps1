@@ -14,7 +14,6 @@ $install = Join-Path $env:ProgramFiles 'Free Magic A1843'
 $program = Join-Path $install 'FreeMagic.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Free Magic A1843.lnk'
 $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FreeMagicA1843'
-$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startup = '"' + $program + '" --startup'
 $reboot = $false
 
@@ -23,6 +22,16 @@ function Read-RegistryValue($path, $name) {
     if ($key) {
         try { $key.GetValue($name) }
         finally { $key.Dispose() }
+    }
+}
+
+function Remove-InstalledAutostart {
+    foreach ($hive in Get-ChildItem -LiteralPath 'Registry::HKEY_USERS') {
+        if ($hive.PSChildName -notmatch '^S-1-\d+(?:-\d+)+$') { continue }
+        $run = Join-Path $hive.PSPath 'Software\Microsoft\Windows\CurrentVersion\Run'
+        if ((Read-RegistryValue $run 'Free Magic') -eq $startup) {
+            Remove-ItemProperty -LiteralPath $run -Name 'Free Magic'
+        }
     }
 }
 
@@ -91,9 +100,7 @@ try {
         foreach ($driver in Get-FreeMagicDriver) {
             Invoke-PnpUtil @('/delete-driver', $driver.Driver, '/uninstall')
         }
-        if ((Read-RegistryValue $run 'Free Magic') -eq $startup) {
-            Remove-ItemProperty -LiteralPath $run -Name 'Free Magic'
-        }
+        Remove-InstalledAutostart
         foreach ($path in @($program, (Join-Path $install 'Setup.ps1'), (Join-Path $install 'Version.txt'), $shortcut, $entry)) {
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
         }
@@ -131,13 +138,23 @@ try {
             throw 'A Microsoft-signed release driver is required. Use -Lab only in the test Windows.'
         }
         $previous = @(Get-FreeMagicDriver | ForEach-Object Driver)
-        $installedVersion = Read-RegistryValue $entry DisplayVersion
-        $oldStartup = Read-RegistryValue $run 'Free Magic'
         $oldShortcut = if (Test-Path -LiteralPath $shortcut) { [IO.File]::ReadAllBytes($shortcut) }
+        $oldEntryExists = Test-Path -LiteralPath $entry
+        $command = '"' + $windowsPowerShell +
+            '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $install 'Setup.ps1') + '" -Uninstall'
+        $entryValues = @{
+            DisplayName = 'Free Magic A1843'; DisplayVersion = $version; Publisher = 'Free Magic'
+            InstallLocation = $install; DisplayIcon = $program; UninstallString = $command
+        }
+        $oldEntry = @{}
+        foreach ($name in $entryValues.Keys) { $oldEntry[$name] = Read-RegistryValue $entry $name }
         $files = @('FreeMagic.exe', 'Setup.ps1', 'Version.txt')
         New-Item -Path $install -ItemType Directory -Force | Out-Null
         $stage = New-Item -Path (Join-Path $install ([Guid]::NewGuid().ToString('N'))) -ItemType Directory
-        $published = @()
+        $published = [Collections.Generic.List[string]]::new()
+        $changedEntryValues = @()
+        $shortcutAttempted = $false
+        $entryAttempted = $false
         $driverAttempted = $false
         try {
             foreach ($name in $files) {
@@ -155,47 +172,63 @@ try {
                     (Get-Item -LiteralPath $target -Force).IsReadOnly = $false
                     [IO.File]::Replace($candidate, $target, "$candidate.old")
                 } else { [IO.File]::Move($candidate, $target) }
-                $published += $name
+                $published.Add($name)
             }
             $shell = New-Object -ComObject WScript.Shell
             $link = $shell.CreateShortcut($shortcut)
             $link.TargetPath = $program
             $link.WorkingDirectory = $install
+            $shortcutAttempted = $true
             $link.Save()
+            $entryAttempted = $true
             New-Item -Path $entry -Force | Out-Null
-            $command = '"' + $windowsPowerShell +
-                '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $install 'Setup.ps1') + '" -Uninstall'
-            foreach ($property in @{
-                DisplayName = 'Free Magic A1843'; DisplayVersion = $version; Publisher = 'Free Magic'
-                InstallLocation = $install; DisplayIcon = $program; UninstallString = $command
-            }.GetEnumerator()) {
+            foreach ($property in $entryValues.GetEnumerator()) {
                 New-ItemProperty -LiteralPath $entry -Name $property.Key -Value $property.Value -PropertyType String -Force | Out-Null
+                $changedEntryValues += $property.Key
             }
-            if ($oldStartup) { Set-ItemProperty -LiteralPath $run -Name 'Free Magic' -Value $startup }
         } catch {
             $failure = $_
-            try {
-                foreach ($name in $published) {
+            $rollbackErrors = [Collections.Generic.List[string]]::new()
+            $published.Reverse()
+            foreach ($name in $published) {
+                try {
                     $target = Join-Path $install $name
                     $backup = Join-Path $stage.FullName "$name.old"
                     if (Test-Path -LiteralPath $backup) { [IO.File]::Replace($backup, $target, "$backup.failed") }
                     else { Remove-Item -LiteralPath $target -Force }
-                }
-                if ($published.Count) {
+                } catch { $rollbackErrors.Add("${name}: $_") }
+            }
+            if ($shortcutAttempted) {
+                try {
                     if ($oldShortcut) { [IO.File]::WriteAllBytes($shortcut, $oldShortcut) }
                     elseif (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut }
-                    if ($installedVersion) { Set-ItemProperty -LiteralPath $entry -Name DisplayVersion -Value $installedVersion }
-                    elseif (Test-Path -LiteralPath $entry) { Remove-Item -LiteralPath $entry }
+                } catch { $rollbackErrors.Add("Start menu shortcut: $_") }
+            }
+            if ($entryAttempted) {
+                if ($oldEntryExists) {
+                    foreach ($name in $changedEntryValues) {
+                        try {
+                            if ($null -eq $oldEntry[$name]) { Remove-ItemProperty -LiteralPath $entry -Name $name }
+                            else { Set-ItemProperty -LiteralPath $entry -Name $name -Value $oldEntry[$name] }
+                        } catch { $rollbackErrors.Add("Uninstall entry ${name}: $_") }
+                    }
+                } else {
+                    try { if (Test-Path -LiteralPath $entry) { Remove-Item -LiteralPath $entry } }
+                    catch { $rollbackErrors.Add("Uninstall entry: $_") }
                 }
-                if ($driverAttempted) {
+            }
+            if ($driverAttempted) {
+                try {
                     $newDrivers = @(Get-FreeMagicDriver | Where-Object Driver -NotIn $previous)
                     foreach ($driver in $newDrivers) {
-                        Invoke-PnpUtil @('/delete-driver', $driver.Driver, '/uninstall')
+                        try { Invoke-PnpUtil @('/delete-driver', $driver.Driver, '/uninstall') }
+                        catch { $rollbackErrors.Add("$($driver.Driver): $_") }
                     }
                     if ($newDrivers.Count -and $previous.Count) { Invoke-PnpUtil @('/scan-devices') }
-                }
-            } catch {
-                throw "Installation failed: $failure. Rollback failed: $_. Backup directory: $($stage.FullName)"
+                } catch { $rollbackErrors.Add("Driver recovery: $_") }
+            }
+            if ($rollbackErrors.Count) {
+                throw "Installation failed: $failure. Rollback failed: $($rollbackErrors -join ' | '). Backup directory: $($stage.FullName)"
             }
             Get-ChildItem -LiteralPath $stage.FullName -Force | Remove-Item -Force
             Remove-Item -LiteralPath $stage.FullName

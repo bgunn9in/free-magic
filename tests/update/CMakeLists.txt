@@ -5,3 +5,6 @@ target_compile_features(update_test PRIVATE cxx_std_20)
 target_compile_definitions(update_test PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(update_test PRIVATE ../../src)
 target_link_libraries(update_test PRIVATE winhttp wintrust crypt32 version shell32 ole32)
+enable_testing()
+add_test(NAME abandoned_update_cleanup COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass
+    -File "${CMAKE_CURRENT_SOURCE_DIR}/cleanup.ps1" -Verifier $<TARGET_FILE:update_test>)

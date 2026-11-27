@@ -43,7 +43,7 @@ The script signs `FreeMagicFilter.sys`, generates the catalog from the package, 
 3. Install Free Magic. Check normal typing, Fn, Eject, F1–F19, modifiers on both sides, Russian AltGr, and the battery reading.
 4. To roll back, uninstall Free Magic, restart Windows, and reinstall Magic Keyboard Utilities.
 
-Setup checks for the `MagicKeyboard` driver service before changing the system. An update keeps the profile in the registry or INI file selected by the user. If setup fails, it restores files it replaced and removes driver packages it added in that attempt. [PnPUtil command syntax](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
+Setup checks for the `MagicKeyboard` driver service before changing the system. An update keeps the profile in the registry or INI file selected by the user. If setup fails, it attempts each rollback step and removes driver packages it added in that attempt. If a restore fails, setup reports which step failed and leaves the backup directory in place. [PnPUtil command syntax](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
 
 ## Update channels
 
@@ -60,6 +60,7 @@ Build the update verifier with the commands below. Run `update_test.exe verify <
 ```powershell
 cmake -S tests/update -B build/update-acceptance
 cmake --build build/update-acceptance --config Release
+ctest --test-dir build/update-acceptance -C Release --output-on-failure
 ```
 
 ## Validate a release with Secure Boot and HVCI

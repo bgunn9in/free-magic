@@ -58,6 +58,7 @@ void watch_transports(FilterClient& filter, const Profile& profile)
     const auto stop = GetTickCount64() + 65000;
     int previous = -1;
     bool seenUsb = false, seenDisconnect = false;
+    bool wokeBluetooth = false;
     while (GetTickCount64() < stop) {
         filter.refresh();
         const auto devices = filter.poll(profile);
@@ -67,6 +68,10 @@ void watch_transports(FilterClient& filter, const Profile& profile)
             bluetooth |= status.transport == Transport::bluetooth && status.bluetoothAddress == fixtureAddress;
         }
         const bool control = filter.canControlBluetooth();
+        if (bluetooth && control && !wokeBluetooth) {
+            readBluetoothBattery();
+            wokeBluetooth = true;
+        }
         const bool held = GetAsyncKeyState(VK_LCONTROL) < 0;
         const int current = (usb ? 1 : 0) | (bluetooth ? 2 : 0) | (control ? 4 : 0) | (held ? 8 : 0);
         if (current != previous) {
@@ -137,6 +142,8 @@ int main(int argc, char** argv)
         return battery && battery->percent == 82 ? 0 : 1;
     }
     if (!wired && _stricmp(argv[1], "input") != 0) return 2;
+    // Resume the USB-backed test radio before the fixture sends interrupt reports.
+    if (!wired) readBluetoothBattery();
     constexpr int keys[] = {VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10,
         VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18, VK_F19, VK_INSERT, VK_DELETE,
         VK_LCONTROL, VK_LSHIFT, VK_RCONTROL, VK_APPS};
@@ -165,9 +172,14 @@ int main(int argc, char** argv)
     if (wired) {
         if (const auto reading = readUsbBattery(); reading && reading->charging) battery = reading->percent;
     } else {
-        for (const auto& status : filter.poll(profile)) {
-            if (status.bluetoothAddress == address) battery = status.battery;
-        }
+        const auto deadline = GetTickCount64() + 6000;
+        do {
+            for (const auto& status : filter.poll(profile)) {
+                if (status.bluetoothAddress == address) battery = status.battery;
+            }
+            if (battery != unknownBattery) break;
+            Sleep(50);
+        } while (GetTickCount64() < deadline);
     }
     std::printf("FM_INPUT KEYS=%d BATTERY=%u\n", all, battery);
     return all && battery == (wired ? 61 : 82) ? 0 : 1;

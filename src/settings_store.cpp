@@ -156,7 +156,15 @@ LSTATUS read_ini(const std::wstring& path, std::vector<Value>& values)
 {
     if (path.empty()) return ERROR_PATH_NOT_FOUND;
     std::vector<wchar_t> section(65536);
+    const auto source = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (source == INVALID_HANDLE_VALUE) return GetLastError();
+    SetLastError(ERROR_SUCCESS);
     const auto length = GetPrivateProfileSectionW(iniSection, section.data(), static_cast<DWORD>(section.size()), path.c_str());
+    const auto error = GetLastError();
+    CloseHandle(source);
+    // The profile API returns ERROR_FILE_NOT_FOUND for a missing section in an existing file.
+    if (!length && error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND) return error;
     if (length >= section.size() - 2) return ERROR_MORE_DATA;
     for (const auto* entry = section.data(); *entry; entry += wcslen(entry) + 1) {
         const std::wstring_view line(entry);
@@ -244,7 +252,9 @@ LSTATUS SettingsStore::select(bool useIni)
 
 LSTATUS SettingsStore::reset() const
 {
-    return useIni_ ? delete_ini(ini_) : clear_registry(registry_);
+    if (!useIni_) return clear_registry(registry_);
+    if (const auto result = prepare_ini(ini_); result != ERROR_SUCCESS) return result;
+    return WritePrivateProfileStringW(iniSection, nullptr, nullptr, ini_.c_str()) ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
 }
 
 SettingsStore& preferences()
@@ -284,13 +294,20 @@ bool testSettingsStore()
         return selected.read(L"Profile", RRF_RT_REG_BINARY, actual, &size) == ERROR_SUCCESS &&
             size == sizeof(actual) && memcmp(binary, actual, sizeof(actual)) == 0;
     };
-    const bool migrated =
+    const bool switchedToIni =
         store.write(L"Name", REG_SZ, name, sizeof(name)) == ERROR_SUCCESS &&
         store.write(L"Power", REG_DWORD, &value, sizeof(value)) == ERROR_SUCCESS &&
         store.write(L"Profile", REG_BINARY, binary, sizeof(binary)) == ERROR_SUCCESS &&
         inaccessible.select(true) != ERROR_SUCCESS && !inaccessible.uses_ini() && verify(inaccessible) &&
         store.select(true) == ERROR_SUCCESS &&
-        SettingsStore(key, path).uses_ini() && verify(store) &&
+        SettingsStore(key, path).uses_ini() && verify(store);
+    const auto lock = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const bool rejectedLocked = lock != INVALID_HANDLE_VALUE &&
+        store.select(false) == ERROR_SHARING_VIOLATION && store.uses_ini() && SettingsStore(key, path).uses_ini();
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+    SettingsStore missing(key, std::wstring(temporary) + L".absent");
+    const bool migrated = switchedToIni && rejectedLocked && verify(store) &&
+        missing.select(false) == ERROR_FILE_NOT_FOUND && missing.uses_ini() && SettingsStore(key, path).uses_ini() &&
         store.select(false) == ERROR_SUCCESS && !SettingsStore(key, path).uses_ini() && verify(store) &&
         store.select(true) == ERROR_SUCCESS && store.reset() == ERROR_SUCCESS && store.select(false) == ERROR_SUCCESS;
     DWORD size = sizeof(value);

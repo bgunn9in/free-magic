@@ -62,3 +62,69 @@ The app updates the existing controls and fonts on a DPI change and fits the win
 All five CTest tests passed. QEMU verified the battery alerts again and registered all 25 key presses and releases, including F1–F19. The USB fixture reported 61%. A short TCG run missed the first F1 event. The run passed with the longer probe window and a pause before the fixture sent keys.
 
 Resume with the hardware checks at [checkpoint 38](#38-remaining-hardware-checks). The working Bluetooth pairing stays in place during the reversible tests. Microsoft signing remains deferred.
+
+### 40. Profile migration on a file-access failure
+
+Switching from INI to the registry now stops if the source file is locked or missing. Resetting an INI profile leaves an empty INI file so that the user can still switch storage after a reset. The settings self-test covers both failures, verifies the stored selection, and checks that values survive an unsuccessful switch. All five Release CTest tests passed.
+
+> Resume Free Magic from checkpoint 40. Fix the Bluetooth control channel after a failed write, and test rejection, cancellation, and late replies. Then check installer rollback in a Windows VM without disturbing the host pairing.
+
+### 41. Bluetooth control write tracking
+
+The KMDF filter now releases a pending stack write when forwarding fails or the lower stack definitively rejects it. Write completions cannot release a newer transaction. After an uncertain cancellation, the filter waits for the original reply or a fresh channel because a HID handshake carries no report ID. The transaction test and all six Debug CTest tests passed. InfVerif and Inf2Cat passed on the runtime driver. The driver code still needs a guest transport check.
+
+> Resume Free Magic from checkpoint 41. Verify the filter in the virtual keyboard lab and test installer rollback and autostart across Windows accounts. Keep the host Bluetooth pairing intact.
+
+### 42. Cleanup after an interrupted update
+
+The updater holds a marker for each staged installer. At startup Free Magic removes abandoned installers after the original owner and the installer release the files. The updater test covered an abandoned package, an active download, an installer held open, and a similarly named directory with no marker. The Release test passed.
+
+> Resume Free Magic from checkpoint 42. Complete the Windows VM installer matrix and verify the signed update fixture. Run the Debug and Release builds and check the Bluetooth and brightness paths for UI stalls.
+
+### 43. Windows test matrix and signature verification
+
+GitHub Actions is configured to build and test Debug and Release on Windows. Locally both configurations passed the six application and driver-state tests and the update cleanup test. The verifier accepted an authentic signed sample and rejected a modified executable, a wrong version, and a wrong publisher fingerprint. The published installer path still needs a Microsoft-signed driver package.
+
+> Resume Free Magic from checkpoint 43. Finish the isolated Windows installer and keyboard tests. Measure how the window responds to a delayed Bluetooth command and check whether any change to the 125 ms profile polling is justified.
+
+### 44. Bluetooth and brightness work off the window thread
+
+The app dispatches manual Bluetooth commands and brightness changes on workers. The main window waits for neither a device reply nor the WMI monitor call. It pauses profile exchanges while a Bluetooth command is outstanding because the current driver serializes both requests. The system sleep and logout notifications retain the bounded synchronous path. Debug and Release both built and passed their tests. Timing in the guest remains open.
+
+> Resume Free Magic from checkpoint 44. Run the Windows guest installer matrix and compare window latency with the same virtual Bluetooth timeout on the old and new builds. Check USB, Bluetooth, and held-key release on the new driver.
+
+### 45. Clean install, partial rollback, and retry in QEMU
+
+The guest installed the 0.1.0.19 baseline, then forced restoration of `Version.txt` to fail. The audit verified the previous executable and registry version, removal of the newly added driver, and retention of the blocked file's backup. The retry installed 0.1.0.20 and attached its filter to the virtual A1843 nodes. Windows PowerShell rejected the fixture's attempt to start a worker under alternate credentials. The uninstall test now loads a disposable hive for the second account so it can exercise the registry cleanup directly.
+
+> Resume Free Magic from checkpoint 45. Use the installed 0.1.0.20 build for USB and Bluetooth tests and the UI timing comparison. Then run the `audit-uninstall` scenario against the other account's hive and verify the profile after uninstall.
+
+### 46. USB input on the new driver
+
+The Windows guest received all 25 presses and releases from the virtual A1843 and read a 61% charge over USB. In the Bluetooth run the emulator stopped delivering reports after the driver update. Reattaching the virtual radio rebuilt the HID channels. The host A1843 still showed an OK Bluetooth HID status with Magic Utilities loaded.
+
+> Resume Free Magic from checkpoint 46. Retest Bluetooth after reattaching the virtual adapter. Measure application responsiveness, then confirm that uninstall preserves the profile and removes the installed autostart entry from the other account's hive.
+
+### 47. Media-key latency in QEMU
+
+With the same USB filter and profile, the fixture sent a regular key alongside Fn+F12. A Windows keyboard hook measured the interval from the regular key to the injected volume key. Across 12 strokes per build, the median and maximum were 82.4 ms and 133.4 ms in 0.1.0.19, and 93.1 ms and 135.0 ms in 0.1.0.20. Idle CPU readings varied considerably under TCG. These samples do not support changing the 125 ms profile poll. The Bluetooth input and battery checks passed in separate trials. The combined Bluetooth trial and held-key transport switch need a repeatable test.
+
+> Resume Free Magic from checkpoint 47. Compare the window builds with an identical delayed reply from the virtual Bluetooth keyboard. Finish the other-account uninstall test and keep the host pairing untouched.
+
+### 48. Window responsiveness during a Bluetooth command
+
+The emulator received the reset request from both app versions and sent an error reply after 850 ms. With 20 window-message probes per version, the 95th percentile fell from 257.2 ms to 41.6 ms and the number of 250 ms timeouts fell from three to one. The timing probe did not confirm the final dialog. These measurements describe the guest window under load, with no physical reset or change to the host pairing.
+
+> Resume Free Magic from checkpoint 48. Verify the held-key transport switch with the refreshed virtual adapter, then run the other-account uninstall and check the original profile bytes.
+
+### 49. Held keys during transport changes
+
+The guest probe now wakes the USB-backed Bluetooth emulator with a battery query before sending input. The new filter released the held Bluetooth modifier after disconnect and the held USB modifier after detaching the cable fixture. Both release transitions were recorded in one run. The emulator rejected the final peer-initiated reconnect with `UNKNOWN_HCI_COMMAND_ERROR`. Reattaching the virtual USB adapter restored the HID channels in earlier runs.
+
+> Resume Free Magic from checkpoint 49. Run `audit-uninstall` in the disposable guest and confirm that the profile survives upgrade and removal. The Bluetooth emulator still needs a repeatable peer-reconnect test.
+
+### 50. Uninstall with another user's profile loaded
+
+The guest uninstaller removed the installed autostart entry from the second account's loaded hive and preserved its unrelated entry. Windows no longer listed the Free Magic driver packages, executable, or uninstall entry. The test confirmed that the original profile bytes survived the upgrade and uninstall. Debug, Release, WDK checks, and the local Authenticode tests passed. Microsoft signing and a published in-app update remain pending.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 50. Repeat the combined Bluetooth input, charge, and peer-reconnect checks on a stable fixture while preserving the host pairing. Run the hosted Windows checks when the changes reach GitHub. When the Microsoft-signed package is available, check it with Secure Boot and memory integrity enabled and verify the published in-app update and profile retention.

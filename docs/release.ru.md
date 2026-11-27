@@ -43,7 +43,7 @@ $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free
 3. Установите Free Magic. Проверьте обычный ввод, Fn, Eject, F1–F19, модификаторы с обеих сторон, русский AltGr и уровень заряда.
 4. Для отката удалите Free Magic, перезагрузите Windows и снова установите Magic Keyboard Utilities.
 
-Перед изменением системы установщик проверяет наличие службы `MagicKeyboard`. Обновление сохраняет профиль в выбранном реестре или INI-файле. При сбое установщик восстанавливает заменённые файлы и удаляет пакеты драйвера, добавленные этой попыткой. [Команды PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
+Перед изменением системы установщик проверяет наличие службы `MagicKeyboard`. Обновление сохраняет профиль в выбранном реестре или INI-файле. При сбое установщик выполняет каждый шаг отката, включая удаление пакетов драйвера, добавленных этой попыткой. Если восстановление не удалось, установщик указывает, на каком шаге произошёл сбой, и сохраняет каталог с резервными копиями. [Команды PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
 
 ## Каналы обновлений
 
@@ -60,6 +60,7 @@ $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free
 ```powershell
 cmake -S tests/update -B build/update-acceptance
 cmake --build build/update-acceptance --config Release
+ctest --test-dir build/update-acceptance -C Release --output-on-failure
 ```
 
 ## Проверка выпуска с Secure Boot и HVCI

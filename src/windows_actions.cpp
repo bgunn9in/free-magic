@@ -13,6 +13,7 @@
 #include "key_mapping.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -207,6 +208,44 @@ void changeBrightness(int direction)
     }
 }
 
+struct BrightnessQueue {
+    SRWLOCK lock = SRWLOCK_INIT;
+    std::array<int, maxDeviceActions> pending{};
+    unsigned first = 0;
+    unsigned count = 0;
+    bool running = false;
+
+    void push(int direction) {
+        AcquireSRWLockExclusive(&lock);
+        if (count < pending.size()) {
+            pending[(first + count) % pending.size()] = direction;
+            ++count;
+        }
+        if (!running) {
+            running = QueueUserWorkItem(run, this, WT_EXECUTELONGFUNCTION) != FALSE;
+            if (!running) count = 0;
+        }
+        ReleaseSRWLockExclusive(&lock);
+    }
+
+    static DWORD WINAPI run(void* context) {
+        auto& queue = *static_cast<BrightnessQueue*>(context);
+        for (;;) {
+            AcquireSRWLockExclusive(&queue.lock);
+            if (!queue.count) {
+                queue.running = false;
+                ReleaseSRWLockExclusive(&queue.lock);
+                return 0;
+            }
+            const auto direction = queue.pending[queue.first];
+            queue.first = (queue.first + 1) % maxDeviceActions;
+            --queue.count;
+            ReleaseSRWLockExclusive(&queue.lock);
+            try { changeBrightness(direction); } catch (...) {}
+        }
+    }
+};
+
 void sendMedia(WORD key, WORD command = 0)
 {
     if (key) {
@@ -310,11 +349,12 @@ DWORD recoverA1843(bool reinstall)
 
 void runWindowsAction(DeviceAction action)
 {
+    static BrightnessQueue brightness;
     switch (static_cast<ActionKind>(action.kind)) {
     case ActionKind::consumer:
         switch (action.code) {
-        case 0x6f: changeBrightness(1); break;
-        case 0x70: changeBrightness(-1); break;
+        case 0x6f: brightness.push(1); break;
+        case 0x70: brightness.push(-1); break;
         case 0xb3: sendMedia(0, APPCOMMAND_MEDIA_FAST_FORWARD); break;
         case 0xb4: sendMedia(0, APPCOMMAND_MEDIA_REWIND); break;
         case 0xb5: sendMedia(VK_MEDIA_NEXT_TRACK); break;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FreeMagic VERSION 0.1.0.19 LANGUAGES CXX RC)
+project(FreeMagic VERSION 0.1.0.20 LANGUAGES CXX RC)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(FREE_MAGIC_RELEASE_BASE "https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates"
     CACHE STRING "HTTPS directory containing the three release manifests")
@@ -52,6 +52,9 @@ add_test(NAME keyboard_mapping COMMAND free_magic_mapping_test)
 add_executable(free_magic_report_test tests/report_mapper_test.cpp)
 target_link_libraries(free_magic_report_test PRIVATE free_magic_mapping)
 add_test(NAME a1843_reports COMMAND free_magic_report_test)
+add_executable(free_magic_bluetooth_writes_test tests/bluetooth_writes_test.cpp)
+target_compile_features(free_magic_bluetooth_writes_test PRIVATE cxx_std_20)
+add_test(NAME bluetooth_control_writes COMMAND free_magic_bluetooth_writes_test)
 add_test(NAME settings_round_trip COMMAND free_magic_settings --self-test)
 add_test(NAME localized_controls_fit COMMAND free_magic_settings --layout-audit "${CMAKE_CURRENT_BINARY_DIR}/localization-audit.tsv")
 

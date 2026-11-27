@@ -46,4 +46,6 @@ The fixture sends 61%, 10%, 5%, and 100% through the USB HID battery collection.
 
 The Windows guest installation fixture uses `D:\Old` and `D:\New` for the 0.1.0.7 and 0.1.0.8 packages, their drivers, and the installer script. In the guest, import the matching public test certificates and run `installer.ps1 clean`, `installer.ps1 update`, and `installer.ps1 uninstall` as administrator.
 
+For the rollback audit, put an older and a newer test-signed release in those folders and run `installer.ps1 audit` as administrator in a disposable guest. The test starts with a clean install, forces a file restore to fail, checks that driver rollback can still run, and then updates and uninstalls with a second user's profile loaded. It checks that the original settings survive.
+
 For S4, run `hibernate.cmd` in a regular guest session. Save the COM1 and radio logs before starting the VM again. Verify the restored session and process ID, then rerun the input test.

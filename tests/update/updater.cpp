@@ -4,6 +4,10 @@
 
 int wmain(int argc, wchar_t* argv[])
 {
+    if (argc == 2 && std::wstring_view(argv[1]) == L"cleanup") {
+        free_magic::UpdateInstaller::cleanupAbandoned();
+        return 0;
+    }
     if (argc != 5) {
         std::wcerr << L"Usage: update_test verify|download|launch <file-or-url> <version> <publisher-sha256>\n";
         return 2;

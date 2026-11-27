@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BluetoothWrites.h"
 #include "../src/device_control.h"
 #include "../src/keyboard_output.h"
 #include "../src/profile.h"
@@ -22,7 +23,7 @@ struct RuntimeState {
     BluetoothControl handshakeChannel;
     KEVENT handshakeReady;
     UCHAR handshake;
-    bool stackControlBusy;
+    BluetoothWrites stackWrites;
     bool handshakeAmbiguous;
     bool enabled;
     bool remapping;
@@ -66,10 +67,10 @@ static void SetBluetoothControl(WDFDEVICE device, BluetoothControl channel)
         }
         if (state->bluetoothControl != channel) {
             state->resetInput();
+            state->stackWrites.reconnect();
+            state->handshakeAmbiguous = false;
         }
         state->bluetoothControl = channel;
-        state->stackControlBusy = false;
-        state->handshakeAmbiguous = false;
         state->status.transport = Transport::bluetooth;
         state->status.bluetoothAddress = channel.address;
         WdfSpinLockRelease(state->lock);
@@ -97,21 +98,36 @@ static void ForgetBluetoothControl(WDFDEVICE device, BluetoothControl channel)
     }
 }
 
-static void NoteStackControlWrite(WDFDEVICE device, const _BRB_L2CA_ACL_TRANSFER& transfer, const UCHAR* packet)
+static unsigned long long NoteStackControlWrite(WDFDEVICE device, const _BRB_L2CA_ACL_TRANSFER& transfer,
+                                               const UCHAR* packet)
 {
     if (!packet || packet[0] < 0x40 || packet[0] >= 0xa0) {
-        return;
+        return 0;
     }
     auto* state = GetRuntime(device);
     if (!state->lock) {
-        return;
+        return 0;
     }
     WdfSpinLockAcquire(state->lock);
-    if (state->bluetoothControl == BluetoothControl{transfer.BtAddress, transfer.ChannelHandle}) {
-        state->stackControlBusy = true;
-        state->handshakeAmbiguous |= state->handshakeChannel.handle != nullptr;
-    }
+    const auto ticket = state->bluetoothControl == BluetoothControl{transfer.BtAddress, transfer.ChannelHandle}
+        ? state->stackWrites.begin() : 0;
     WdfSpinLockRelease(state->lock);
+    return ticket;
+}
+
+static void RejectStackControlWrite(WDFDEVICE device, unsigned long long ticket)
+{
+    auto* state = GetRuntime(device);
+    WdfSpinLockAcquire(state->lock);
+    state->stackWrites.reject(ticket);
+    WdfSpinLockRelease(state->lock);
+}
+
+static bool BluetoothWriteRejected(NTSTATUS status)
+{
+    return status == STATUS_INVALID_PARAMETER || status == STATUS_INVALID_DEVICE_REQUEST ||
+           status == STATUS_NOT_SUPPORTED || status == STATUS_INSUFFICIENT_RESOURCES ||
+           status == STATUS_DEVICE_NOT_CONNECTED;
 }
 
 static void ObserveControlReply(WDFDEVICE device, const _BRB_L2CA_ACL_TRANSFER& transfer, const UCHAR* packet)
@@ -130,7 +146,8 @@ static void ObserveControlReply(WDFDEVICE device, const _BRB_L2CA_ACL_TRANSFER& 
     }
     WdfSpinLockAcquire(state->lock);
     if (state->bluetoothControl == channel) {
-        state->stackControlBusy = false;
+        state->handshakeAmbiguous |= handshake && state->handshakeChannel == channel && state->stackWrites.busy();
+        state->stackWrites.reply();
     }
     if (handshake && state->handshakeChannel == channel) {
         state->handshake = packet[0];
@@ -173,7 +190,7 @@ static NTSTATUS ExchangeBluetoothFeature(WDFDEVICE device, BTH_PROFILE_DRIVER_IN
 {
     auto* state = GetRuntime(device);
     WdfSpinLockAcquire(state->lock);
-    if (!(state->bluetoothControl == channel) || state->stackControlBusy || state->handshakeChannel.handle ||
+    if (!(state->bluetoothControl == channel) || state->stackWrites.busy() || state->handshakeChannel.handle ||
         state->handshakeAmbiguous) {
         WdfSpinLockRelease(state->lock);
         return STATUS_DEVICE_BUSY;
@@ -191,8 +208,8 @@ static NTSTATUS ExchangeBluetoothFeature(WDFDEVICE device, BTH_PROFILE_DRIVER_IN
     WdfSpinLockAcquire(state->lock);
     const auto handshake = state->handshake;
     const bool ambiguous = state->handshakeAmbiguous;
-    // A late handshake carries no report ID. Keep the channel reserved until its reply or disconnect.
-    if (!NT_SUCCESS(writeStatus)) {
+    // A cancelled or timed-out write can still have a reply with no report ID.
+    if (BluetoothWriteRejected(writeStatus)) {
         state->handshakeChannel = {};
     }
     WdfSpinLockRelease(state->lock);

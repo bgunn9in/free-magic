@@ -33,6 +33,7 @@ struct ReceiveBuffer {
     PVOID direct;
     PMDL mdl;
     ULONG length;
+    unsigned long long stackWrite = 0;
 
     UCHAR* data(ULONG received) const
     {
@@ -55,7 +56,7 @@ static EVT_WDF_IO_QUEUE_IO_INTERNAL_DEVICE_CONTROL ObserveInternalRequest;
 static EVT_WDF_REQUEST_COMPLETION_ROUTINE ObserveUsbRead;
 static EVT_WDF_REQUEST_COMPLETION_ROUTINE ObserveBluetoothRead;
 static EVT_WDF_REQUEST_COMPLETION_ROUTINE ObserveBluetoothChannel;
-static EVT_WDF_REQUEST_COMPLETION_ROUTINE ObserveBluetoothPower;
+static EVT_WDF_REQUEST_COMPLETION_ROUTINE ObserveBluetoothWrite;
 
 _Use_decl_annotations_
 VOID UnregisterTransportProvider(WDFDRIVER driver)
@@ -256,12 +257,21 @@ static bool IsBluetoothChannelOpen(const BRB_HEADER& header)
 }
 
 _Use_decl_annotations_
-VOID ObserveBluetoothPower(WDFREQUEST request, WDFIOTARGET, PWDF_REQUEST_COMPLETION_PARAMS params, WDFCONTEXT context)
+VOID ObserveBluetoothWrite(WDFREQUEST request, WDFIOTARGET target, PWDF_REQUEST_COMPLETION_PARAMS params, WDFCONTEXT context)
 {
     using namespace free_magic::a1843;
     const auto& transfer = *static_cast<const _BRB_L2CA_ACL_TRANSFER*>(context);
-    if (transfer.BufferSize == 1) {
-        const auto command = hidpPowerCommand(GetReceiveBuffer(request)->data(1), 1);
+    const auto* buffer = GetReceiveBuffer(request);
+#ifdef FREE_MAGIC_RUNTIME
+    const auto status = NT_SUCCESS(params->IoStatus.Status) ? transfer.Hdr.Status : params->IoStatus.Status;
+    if (buffer->stackWrite && free_magic::driver::BluetoothWriteRejected(status)) {
+        free_magic::driver::RejectStackControlWrite(WdfIoTargetGetDevice(target), buffer->stackWrite);
+    }
+#else
+    UNREFERENCED_PARAMETER(target);
+#endif
+    if (transfer.BufferSize == 1 && TraceLoggingProviderEnabled(transportProvider, informationalLevel, 0)) {
+        const auto command = hidpPowerCommand(buffer->data(1), 1);
         if (command != HidpPower::none) {
             TraceLoggingWrite(transportProvider, "BluetoothHidPowerCommand", TraceLoggingLevel(informationalLevel),
                 TraceLoggingBoolean(command == HidpPower::suspend, "Suspend"),
@@ -279,6 +289,7 @@ VOID ObserveInternalRequest(WDFQUEUE queue, WDFREQUEST request, size_t outputLen
     UNREFERENCED_PARAMETER(inputLength);
     PFN_WDF_REQUEST_COMPLETION_ROUTINE completion = nullptr;
     PVOID argument = nullptr;
+    unsigned long long stackWrite = 0;
     const bool logging = TraceLoggingProviderEnabled(transportProvider, informationalLevel, 0);
     if ((logging || processUsb || processBluetooth) && WdfRequestGetRequestorMode(request) == KernelMode) {
         argument = IoGetCurrentIrpStackLocation(WdfRequestWdmGetIrp(request))->Parameters.Others.Argument1;
@@ -299,14 +310,14 @@ VOID ObserveInternalRequest(WDFQUEUE queue, WDFREQUEST request, size_t outputLen
                 } else {
 #ifdef FREE_MAGIC_RUNTIME
                     const ReceiveBuffer buffer{transfer->Buffer, transfer->BufferMDL, transfer->BufferSize};
-                    free_magic::driver::NoteStackControlWrite(WdfIoQueueGetDevice(queue), *transfer, buffer.data(1));
+                    stackWrite = free_magic::driver::NoteStackControlWrite(WdfIoQueueGetDevice(queue), *transfer, buffer.data(1));
 #endif
-                    if (logging && transfer->BufferSize == 1) {
-                        completion = ObserveBluetoothPower;
+                    if (stackWrite || (logging && transfer->BufferSize == 1)) {
+                        completion = ObserveBluetoothWrite;
                     }
                 }
                 if (completion) {
-                    *GetReceiveBuffer(request) = {transfer->Buffer, transfer->BufferMDL, transfer->BufferSize};
+                    *GetReceiveBuffer(request) = {transfer->Buffer, transfer->BufferMDL, transfer->BufferSize, stackWrite};
                 }
             } else if (IsBluetoothChannelOpen(header)) {
                 completion = ObserveBluetoothChannel;
@@ -330,6 +341,9 @@ VOID ObserveInternalRequest(WDFQUEUE queue, WDFREQUEST request, size_t outputLen
         WdfRequestSetCompletionRoutine(request, completion, argument);
     }
     if (!WdfRequestSend(request, target, &options)) {
+#ifdef FREE_MAGIC_RUNTIME
+        if (stackWrite) free_magic::driver::RejectStackControlWrite(WdfIoQueueGetDevice(queue), stackWrite);
+#endif
         WdfRequestComplete(request, WdfRequestGetStatus(request));
     }
 }

@@ -1106,6 +1106,15 @@ struct BluetoothRepair {
     }
 };
 
+enum class BluetoothOperation { quietSuspend, suspend, rename, reset, unpair };
+
+struct BluetoothResult {
+    BluetoothOperation operation;
+    DWORD deviceStatus = ERROR_SUCCESS;
+    DWORD windowsStatus = ERROR_SUCCESS;
+    bool refreshRequested = false;
+};
+
 struct WindowState {
     SettingsAppearance appearance;
     SettingsTheme theme = SettingsTheme::system;
@@ -1158,6 +1167,7 @@ struct WindowState {
     HPOWERNOTIFY powerNotification = nullptr;
     FilterClient filter;
     BluetoothRepair bluetoothRepair;
+    std::future<BluetoothResult> bluetoothOperation;
     DWORD sessionId = 0;
     unsigned long long pairedAddress = 0;
     unsigned ticks = 0;
@@ -1453,7 +1463,7 @@ struct WindowState {
     }
 
     void request_restart(HWND window, bool automatically, std::optional<SettingsLanguage> language = {}) {
-        if (startingDriverRecovery || driverRecovery || bluetoothRepair.active()) {
+        if (startingDriverRecovery || driverRecovery || bluetooth_busy()) {
             return;
         }
         if (const auto profile = edited_profile(); profile && profile->encode() != current.encode()) {
@@ -1481,7 +1491,7 @@ struct WindowState {
     }
 
     void start_driver_recovery(HWND window, bool reinstall) {
-        if (startingDriverRecovery || driverRecovery || bluetoothRepair.active() || sessionId != WTSGetActiveConsoleSessionId()) {
+        if (startingDriverRecovery || driverRecovery || bluetooth_busy() || sessionId != WTSGetActiveConsoleSessionId()) {
             return;
         }
         const auto path = executable_path();
@@ -1596,15 +1606,104 @@ struct WindowState {
         batteryDialogPending = false;
     }
 
-    void auto_suspend(DWORD trigger) {
-        if (!bluetoothRepair.active() && auto_suspend_enabled(suspendOptions, trigger) && sessionId == WTSGetActiveConsoleSessionId() &&
-            filter.suspendBluetooth()) {
+    bool bluetooth_busy() const { return bluetoothRepair.active() || bluetoothOperation.valid(); }
+
+    bool start_bluetooth(BluetoothOperation operation, BluetoothRename target = {}) {
+        if (bluetooth_busy()) return false;
+        try {
+            auto bluetooth = operation == BluetoothOperation::unpair ? nullptr : filter.duplicateBluetooth();
+            if (!bluetooth && operation != BluetoothOperation::unpair) return false;
+            auto name = operation == BluetoothOperation::rename ? deviceName : std::wstring{};
+            std::promise<BluetoothResult> finished;
+            bluetoothOperation = finished.get_future();
+            std::thread([operation, target, name = std::move(name), bluetooth = std::move(bluetooth),
+                         finished = std::move(finished)]() mutable {
+                BluetoothResult result{operation};
+                switch (operation) {
+                case BluetoothOperation::quietSuspend:
+                case BluetoothOperation::suspend:
+                    if (!bluetooth->suspendBluetooth()) result.deviceStatus = ERROR_GEN_FAILURE;
+                    break;
+                case BluetoothOperation::rename:
+                    result.deviceStatus = bluetooth->renameBluetooth(target);
+                    if (result.deviceStatus == ERROR_SUCCESS) {
+                        BLUETOOTH_DEVICE_INFO device{sizeof(device)};
+                        device.Address.ullLong = target.address;
+                        lstrcpynW(device.szName, name.c_str(), ARRAYSIZE(device.szName));
+                        result.windowsStatus = BluetoothUpdateDeviceRecord(&device);
+                        result.refreshRequested = bluetooth->suspendBluetooth();
+                    }
+                    break;
+                case BluetoothOperation::reset:
+                    result.deviceStatus = bluetooth->resetBluetooth(target.address);
+                    if (result.deviceStatus != ERROR_SUCCESS) break;
+                    [[fallthrough]];
+                case BluetoothOperation::unpair: {
+                    BLUETOOTH_ADDRESS device{};
+                    device.ullLong = target.address;
+                    result.windowsStatus = BluetoothRemoveDevice(&device);
+                    break;
+                }
+                }
+                bluetooth.reset();
+                finished.set_value(result);
+            }).detach();
+            return true;
+        } catch (...) {
+            bluetoothOperation = {};
+            return false;
+        }
+    }
+
+    void finish_bluetooth(HWND window, const BluetoothResult& result) {
+        const bool success = result.deviceStatus == ERROR_SUCCESS;
+        switch (result.operation) {
+        case BluetoothOperation::quietSuspend:
+        case BluetoothOperation::suspend:
+            if (success) {
+                SetWindowTextW(status, tr(L"Команда сна отправлена в Bluetooth."));
+            } else if (result.operation == BluetoothOperation::suspend) {
+                MessageBoxW(window, tr(L"Не удалось отправить команду сна. Проверьте подключение A1843 по Bluetooth и версию драйвера."),
+                            L"Free Magic", MB_OK | MB_ICONWARNING);
+            }
+            break;
+        case BluetoothOperation::rename:
+            if (success) {
+                SetWindowTextW(status, result.windowsStatus == ERROR_SUCCESS ? tr(L"Имя Bluetooth обновлено в Windows.")
+                    : result.refreshRequested ? tr(L"Имя записано. Windows обновит его при переподключении.")
+                    : tr(L"Имя записано в A1843. Для обновления имени переподключите клавиатуру."));
+            } else {
+                MessageBoxW(window, tr(L"Имя сохранено в Free Magic. Подтверждение записи по Bluetooth от клавиатуры не получено."),
+                            L"Free Magic", MB_OK | MB_ICONWARNING);
+            }
+            break;
+        case BluetoothOperation::reset:
+        case BluetoothOperation::unpair:
+            if (!success) {
+                MessageBoxW(window, tr(L"Подтверждение заводского сброса от клавиатуры не получено. Сопряжение в Windows сохранено."),
+                            L"Free Magic", MB_OK | MB_ICONWARNING);
+            } else if (result.windowsStatus != ERROR_SUCCESS && result.windowsStatus != ERROR_NOT_FOUND) {
+                const auto error = tr(L"Windows не удалила сопряжение. Код ") + std::to_wstring(result.windowsStatus) + L".";
+                MessageBoxW(window, error.c_str(), L"Free Magic", MB_OK | MB_ICONWARNING);
+            } else if (result.operation == BluetoothOperation::reset) {
+                MessageBoxW(window, tr(L"Клавиатура подтвердила сброс. Для подключения выполните Bluetooth-сопряжение снова."),
+                            L"Free Magic", MB_OK | MB_ICONINFORMATION);
+            }
+            break;
+        }
+    }
+
+    void auto_suspend(DWORD trigger, bool leaving = false) {
+        if (bluetooth_busy() || !auto_suspend_enabled(suspendOptions, trigger) || sessionId != WTSGetActiveConsoleSessionId()) return;
+        if (!leaving) {
+            start_bluetooth(BluetoothOperation::quietSuspend);
+        } else if (filter.suspendBluetooth()) {
             SetWindowTextW(status, tr(L"Команда сна отправлена в Bluetooth."));
         }
     }
 
     bool battery_saver_available() const {
-        return !bluetoothRepair.active() && connectionTransport != Transport::usb;
+        return !bluetooth_busy() && connectionTransport != Transport::usb;
     }
 
     void power_setting(const POWERBROADCAST_SETTING& setting) {
@@ -1622,6 +1721,11 @@ struct WindowState {
     }
 
     void poll(HWND window) {
+        if (bluetoothOperation.valid()) {
+            // The driver serializes profile exchanges with Bluetooth commands on the same device.
+            if (bluetoothOperation.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            finish_bluetooth(window, bluetoothOperation.get());
+        }
         if (controlSleeping || startingDriverRecovery) {
             return;
         }
@@ -1989,7 +2093,7 @@ void show_settings_menu(WindowState& state, HWND window, POINT anchor, bool from
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, bluetooth_pair_id, tr(L"Сопряжение Bluetooth…"));
         AppendMenuW(menu, MF_STRING, bluetooth_id, tr(L"Настройки Bluetooth Windows"));
-        const bool repairing = state.bluetoothRepair.active();
+        const bool repairing = state.bluetooth_busy();
         const bool bluetoothControl = !repairing && state.filter.canControlBluetooth();
         AppendMenuW(menu, MF_STRING | (bluetoothControl ? MF_ENABLED : MF_GRAYED),
                     suspend_keyboard_id, tr(L"Усыпить клавиатуру…"));
@@ -2184,14 +2288,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         }
         if (wparam == poll_timer) {
             state->poll(window);
-            if (!state->bluetoothRepair.active()) state->updates.poll(window);
+            if (!state->bluetooth_busy()) state->updates.poll(window);
             return 0;
         }
         break;
     case WM_POWERBROADCAST:
         if (wparam == PBT_APMSUSPEND) {
             state->desktopAnimations.restore();
-            state->auto_suspend(suspend_system);
+            state->auto_suspend(suspend_system, true);
             if (state->closeOnSleep) {
                 state->controlSleeping = true;
                 state->filter.close();
@@ -2223,7 +2327,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (wparam) {
             state->desktopAnimations.restore();
             if (!(lparam & ENDSESSION_CLOSEAPP)) {
-                state->auto_suspend((lparam & ENDSESSION_LOGOFF) ? suspend_logoff : suspend_shutdown);
+                state->auto_suspend((lparam & ENDSESSION_LOGOFF) ? suspend_logoff : suspend_shutdown, true);
             }
         }
         return 0;
@@ -2253,7 +2357,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             ShowWindow(window, SW_HIDE);
             return 0;
         }
-        if (state->bluetoothRepair.active()) return 0;
+        if (state->bluetooth_busy()) return 0;
         break;
     case WM_COMMAND: {
         const auto id = LOWORD(wparam);
@@ -2321,7 +2425,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == reset_preferences_id) {
-            if (state->bluetoothRepair.active() || state->startingDriverRecovery || state->driverRecovery) return 0;
+            if (state->bluetooth_busy() || state->startingDriverRecovery || state->driverRecovery) return 0;
             if (MessageBoxW(window, tr(L"Сбросить назначения клавиш, параметры и напоминания Free Magic? "
                             L"Приложение перезапустится."), tr(L"Сброс настроек"), MB_YESNO | MB_DEFBUTTON2 |
                                 MB_ICONQUESTION) != IDYES) return 0;
@@ -2341,7 +2445,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == quit_id) {
-            if (!state->bluetoothRepair.active()) DestroyWindow(window);
+            if (!state->bluetooth_busy()) DestroyWindow(window);
             return 0;
         }
         if (id == restart_app_id) {
@@ -2353,7 +2457,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == repair_pairing_id) {
-            if (state->bluetoothRepair.active() || state->startingDriverRecovery || state->driverRecovery) return 0;
+            if (state->bluetooth_busy() || state->startingDriverRecovery || state->driverRecovery) return 0;
             state->poll(window);
             const auto address = state->pairedAddress;
             if (!address || !state->filter.canControlBluetooth()) return 0;
@@ -2363,7 +2467,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 L"клавиатуру. Windows может попросить ввести код на A1843."), tr(L"Повторное сопряжение A1843"),
                 MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES) {
                 state->poll(window);
-                if (state->bluetoothRepair.active() || state->startingDriverRecovery || state->driverRecovery) return 0;
+                if (state->bluetooth_busy() || state->startingDriverRecovery || state->driverRecovery) return 0;
                 if (address == state->pairedAddress && state->filter.canControlBluetooth()) {
                     state->bluetoothRepair.start(state->status, address);
                 } else {
@@ -2398,21 +2502,18 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == bluetooth_pair_id) {
-            if (state->bluetoothRepair.active()) return 0;
+            if (state->bluetooth_busy()) return 0;
             if (!openBluetoothPairing()) {
                 MessageBoxW(window, tr(L"Не удалось открыть мастер сопряжения Windows."), L"Free Magic", MB_OK | MB_ICONWARNING);
             }
             return 0;
         }
         if (id == suspend_keyboard_id) {
-            if (state->bluetoothRepair.active()) return 0;
+            if (state->bluetooth_busy()) return 0;
             if (MessageBoxW(window, tr(L"Перевести A1843 в режим сна? Для пробуждения нажмите клавишу на A1843."),
                             L"Free Magic", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES) {
-                if (state->filter.suspendBluetooth()) {
-                    SetWindowTextW(state->status, tr(L"Команда сна отправлена в Bluetooth."));
-                } else {
-                    MessageBoxW(window, tr(L"Не удалось отправить команду сна. Проверьте подключение A1843 по Bluetooth и версию драйвера."),
-                                L"Free Magic", MB_OK | MB_ICONWARNING);
+                if (!state->start_bluetooth(BluetoothOperation::suspend)) {
+                    state->finish_bluetooth(window, {BluetoothOperation::suspend, ERROR_GEN_FAILURE});
                 }
             }
             return 0;
@@ -2469,7 +2570,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return 0;
         }
-        if ((id == unpair_id || id == factory_reset_id) && state->pairedAddress && !state->bluetoothRepair.active()) {
+        if ((id == unpair_id || id == factory_reset_id) && state->pairedAddress && !state->bluetooth_busy()) {
             const auto address = state->pairedAddress;
             const bool reset = id == factory_reset_id;
             const auto prompt = reset ? tr(L"Сбросить A1843 к заводским настройкам? Клавиатура забудет Bluetooth-сопряжения "
@@ -2477,20 +2578,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                                         tr(L"Удалить сопряжение A1843 по Bluetooth? Для повторного подключения потребуется сопряжение.");
             if (MessageBoxW(window, prompt,
                             L"Free Magic", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES) {
-                if (reset && state->filter.resetBluetooth(address) != ERROR_SUCCESS) {
-                    MessageBoxW(window, tr(L"Подтверждение заводского сброса от клавиатуры не получено. "
-                                L"Сопряжение в Windows сохранено."), L"Free Magic", MB_OK | MB_ICONWARNING);
-                    return 0;
-                }
-                BLUETOOTH_ADDRESS device{};
-                device.ullLong = address;
-                const auto result = BluetoothRemoveDevice(&device);
-                if (result != ERROR_SUCCESS && result != ERROR_NOT_FOUND) {
-                    const auto error = tr(L"Windows не удалила сопряжение. Код ") + std::to_wstring(result) + L".";
-                    MessageBoxW(window, error.c_str(), L"Free Magic", MB_OK | MB_ICONWARNING);
-                } else if (reset) {
-                    MessageBoxW(window, tr(L"Клавиатура подтвердила сброс. Для подключения выполните Bluetooth-сопряжение снова."),
-                                L"Free Magic", MB_OK | MB_ICONINFORMATION);
+                const auto operation = reset ? BluetoothOperation::reset : BluetoothOperation::unpair;
+                if (!state->start_bluetooth(operation, {address, {}})) {
+                    const DWORD status = reset ? ERROR_GEN_FAILURE : ERROR_SUCCESS;
+                    state->finish_bluetooth(window, {operation, status, ERROR_GEN_FAILURE});
                 }
             }
             return 0;
@@ -2513,7 +2604,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == device_name_id) {
-            const auto address = !state->bluetoothRepair.active() && state->filter.canControlBluetooth() ? state->pairedAddress : 0;
+            const auto address = !state->bluetooth_busy() && state->filter.canControlBluetooth() ? state->pairedAddress : 0;
             NameEdit edit{state->deviceName, {address, {}}, bluetooth_name(address)};
             if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_NAME), window, name_dialog,
                                 reinterpret_cast<LPARAM>(&edit)) != IDOK) {
@@ -2527,20 +2618,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             state->deviceName = std::move(edit.name);
             state->savedDeviceName = true;
-            if (edit.remote.address) {
-                if (state->filter.renameBluetooth(edit.remote) == ERROR_SUCCESS) {
-                    BLUETOOTH_DEVICE_INFO device{sizeof(device)};
-                    device.Address.ullLong = edit.remote.address;
-                    lstrcpynW(device.szName, state->deviceName.c_str(), ARRAYSIZE(device.szName));
-                    const bool cacheUpdated = BluetoothUpdateDeviceRecord(&device) == ERROR_SUCCESS;
-                    const bool refreshRequested = state->filter.suspendBluetooth();
-                    SetWindowTextW(state->status, cacheUpdated ? tr(L"Имя Bluetooth обновлено в Windows.")
-                        : refreshRequested ? tr(L"Имя записано. Windows обновит его при переподключении.")
-                        : tr(L"Имя записано в A1843. Для обновления имени переподключите клавиатуру."));
-                } else {
-                    MessageBoxW(window, tr(L"Имя сохранено в Free Magic. Подтверждение записи по Bluetooth от клавиатуры не получено."),
-                                L"Free Magic", MB_OK | MB_ICONWARNING);
-                }
+            if (edit.remote.address && !state->start_bluetooth(BluetoothOperation::rename, edit.remote)) {
+                state->finish_bluetooth(window, {BluetoothOperation::rename, ERROR_GEN_FAILURE});
             }
             return 0;
         }
@@ -2775,6 +2854,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
         }
         return 0;
     }
+    QueueUserWorkItem([](void*) -> DWORD {
+        try { UpdateInstaller::cleanupAbandoned(); } catch (...) {}
+        return 0;
+    }, nullptr, WT_EXECUTEDEFAULT);
     DWORD savedLanguage = 0;
     DWORD languageSize = sizeof(savedLanguage);
     setSettingsLanguage(languageFromWindows());

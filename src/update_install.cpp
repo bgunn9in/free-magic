@@ -14,6 +14,22 @@
 namespace free_magic {
 namespace {
 
+constexpr wchar_t stagingPrefix[] = L"FreeMagic-";
+constexpr wchar_t installerName[] = L"\\FreeMagicSetup.exe";
+constexpr wchar_t ownerName[] = L"\\Owner";
+
+std::wstring temporary_directory()
+{
+    wchar_t folder[MAX_PATH]{};
+    const auto length = GetTempPathW(ARRAYSIZE(folder), folder);
+    return length && length < ARRAYSIZE(folder) ? std::wstring(folder, length) : std::wstring{};
+}
+
+bool delete_installer(const std::wstring& path)
+{
+    return path.empty() || DeleteFileW(path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
 bool publisher_matches(PCCERT_CONTEXT signer, std::wstring_view expected)
 {
     std::array<BYTE, 32> hash{};
@@ -79,24 +95,72 @@ bool verify_update_installer(const wchar_t* path, HANDLE file, std::wstring_view
 UpdateInstaller::~UpdateInstaller()
 {
     if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_);
-    if (!path_.empty()) DeleteFileW(path_.c_str());
-    if (!directory_.empty()) RemoveDirectoryW(directory_.c_str());
+    const bool removed = delete_installer(path_);
+    if (owner_ != INVALID_HANDLE_VALUE) CloseHandle(owner_);
+    if (removed && !directory_.empty()) {
+        if (!ownerPath_.empty()) DeleteFileW(ownerPath_.c_str());
+        RemoveDirectoryW(directory_.c_str());
+    }
+}
+
+void UpdateInstaller::cleanupAbandoned()
+{
+    const auto root = temporary_directory();
+    if (root.empty()) return;
+    WIN32_FIND_DATAW entry{};
+    const auto search = FindFirstFileW((root + stagingPrefix + L"{*}").c_str(), &entry);
+    if (search == INVALID_HANDLE_VALUE) return;
+    const std::unique_ptr<void, decltype(&FindClose)> closeSearch(search, FindClose);
+    do {
+        const std::wstring_view name(entry.cFileName);
+        if ((entry.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != FILE_ATTRIBUTE_DIRECTORY ||
+            !name.starts_with(stagingPrefix)) continue;
+        const auto suffix = name.substr(ARRAYSIZE(stagingPrefix) - 1);
+        GUID id{};
+        if (suffix.size() != 38 || FAILED(CLSIDFromString(suffix.data(), &id))) continue;
+        const auto directory = root + entry.cFileName;
+        const auto ownerPath = directory + ownerName;
+        const auto path = directory + installerName;
+        const auto folder = CreateFileW(directory.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (folder == INVALID_HANDLE_VALUE) continue;
+        FILE_ATTRIBUTE_TAG_INFO attributes{};
+        bool removed = false;
+        if (GetFileInformationByHandleEx(folder, FileAttributeTagInfo, &attributes, sizeof(attributes)) &&
+            (attributes.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == FILE_ATTRIBUTE_DIRECTORY) {
+            const auto owner = CreateFileW(ownerPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (owner != INVALID_HANDLE_VALUE) {
+                if (GetFileInformationByHandleEx(owner, FileAttributeTagInfo, &attributes, sizeof(attributes)) &&
+                    !(attributes.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+                    removed = delete_installer(path);
+                }
+                CloseHandle(owner);
+                if (removed) DeleteFileW(ownerPath.c_str());
+            }
+        }
+        CloseHandle(folder);
+        if (removed) RemoveDirectoryW(directory.c_str());
+    } while (FindNextFileW(search, &entry));
 }
 
 std::unique_ptr<UpdateInstaller> UpdateInstaller::download(std::wstring_view url, std::wstring_view version,
                                                           std::wstring_view publisher)
 {
     if (publisher.size() != 64) return {};
-    wchar_t folder[MAX_PATH]{};
-    const auto length = GetTempPathW(ARRAYSIZE(folder), folder);
+    const auto folder = temporary_directory();
     GUID id{};
     wchar_t suffix[40]{};
-    if (!length || length >= ARRAYSIZE(folder) || FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, suffix, ARRAYSIZE(suffix))) return {};
+    if (folder.empty() || FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, suffix, ARRAYSIZE(suffix))) return {};
     auto result = std::make_unique<UpdateInstaller>();
-    const std::wstring directory = std::wstring(folder) + L"FreeMagic-" + suffix;
+    const std::wstring directory = folder + stagingPrefix + suffix;
     if (!CreateDirectoryW(directory.c_str(), nullptr)) return {};
     result->directory_ = directory;
-    result->path_ = result->directory_ + L"\\FreeMagicSetup.exe";
+    result->ownerPath_ = directory + ownerName;
+    result->owner_ = CreateFileW(result->ownerPath_.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (result->owner_ == INVALID_HANDLE_VALUE) return {};
+    result->path_ = result->directory_ + installerName;
     if (!download_update(url, result->path_.c_str())) return {};
     result->file_ = CreateFileW(result->path_.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT, nullptr);

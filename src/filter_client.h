@@ -3,6 +3,7 @@
 #include "device_control.h"
 #include "profile.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ public:
     void refresh();
     std::vector<DeviceStatus> poll(const Profile& profile);
     bool canControlBluetooth() const;
+    std::unique_ptr<FilterClient> duplicateBluetooth() const;
     bool suspendBluetooth() const;
     DWORD renameBluetooth(BluetoothRename name) const;
     DWORD resetBluetooth(unsigned long long address) const;

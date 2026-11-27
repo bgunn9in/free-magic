@@ -20,10 +20,13 @@ public:
     static std::unique_ptr<UpdateInstaller> download(std::wstring_view url, std::wstring_view version,
                                                       std::wstring_view publisher);
     static bool launch(HWND parent, std::unique_ptr<UpdateInstaller> installer);
+    static void cleanupAbandoned();
 
 private:
     std::wstring directory_;
     std::wstring path_;
+    std::wstring ownerPath_;
+    HANDLE owner_ = INVALID_HANDLE_VALUE;
     HANDLE file_ = INVALID_HANDLE_VALUE;
 };
 
