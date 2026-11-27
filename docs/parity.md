@@ -146,3 +146,21 @@ The first guest stopped at sign-in. An earlier snapshot booted in a new disk lay
 The isolated Windows guest registered all 25 presses and releases and read 82% charge before disconnect. Windows then accepted a connection initiated by the virtual keyboard, which authenticated and reopened HID channels 0x0011 and 0x0013. The guest registered all 25 strokes and 82% charge again. The virtual keyboard's saved key file had the same SHA-256 before and after reconnect. The emulator supplied the keyboard class on incoming connections and handled the controller's QoS request. The host still showed the A1843 Bluetooth HID node as OK with Magic Utilities running.
 
 > Resume Free Magic 0.1.0.20 from checkpoint 53 when the Microsoft-signed package and published installer are available. Verify the driver with Secure Boot and memory integrity enabled. Run the built-in update and compare the saved profile before and after installation. Preserve the host Bluetooth pairing.
+
+### 54. Signed lab installer for the HTTPS update
+
+Built 0.1.0.19 from `21419d3` and 0.1.0.20 from `5cd5a51` with a guest-local HTTPS channel and the local signer pin. The 0.1.0.20 installer embeds the application, the project setup script, and the lab driver. SignTool signed the installer with Free Magic Local Test. The SHA-256 of the installer is `3BE9FFB6188D3E497B62F142F842FD5498A98688D371569506BB5FDF808C9823`. The work files are in `build/update-e2e-0120`.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 54. In the isolated Windows guest, install the 0.1.0.19 lab baseline, run the app's built-in update over the guest-local HTTPS channel, and compare the saved profile. Preserve the host Bluetooth pairing.
+
+### 55. Built-in HTTPS update and profile retention
+
+In the isolated Windows 11 guest, Secure Boot and memory integrity were off and test signing was active. Free Magic 0.1.0.19 fetched the stable manifest and the signed EXE over TLS 1.2 through **Check for updates** and **Download and install**. Both requests returned HTTP 200. The first TLS certificate failed the handshake. An RSA server certificate in the guest machine store resolved it with normal HTTPS validation. Windows accepted Authenticode and showed Free Magic Local Test as the verified publisher. The installer registered 0.1.0.20 and its executable matched the build's SHA-256. The registry profile matched byte for byte. The display name, battery saver value, and stable channel also matched. Setup requested a guest restart to finish changing the driver.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 55. After restarting the isolated guest, verify the active test filter and confirm that the updated application loads the same profile. Preserve the host Bluetooth pairing.
+
+### 56. Profile and filter after the guest restart
+
+After restarting the guest, the installed binary still matched 0.1.0.20 and the registry profile matched the 0.1.0.19 baseline. The running Free Magic filter matched the SHA-256 of the bundled driver. The virtual USB A1843 was healthy and the updated app read 61% charge and displayed the saved keyboard name, preset, and custom modifiers. The host A1843 Bluetooth HID node remained healthy with Magic Utilities running. The HTTPS requests, before-and-after values, and guest restart checks are recorded in `build/update-e2e-0120/verification.txt`.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 56 when a Microsoft-signed driver and a published installer are available. Verify the driver with Secure Boot and memory integrity enabled, then repeat the built-in HTTPS update through the published channel and compare the saved profile. Preserve the host Bluetooth pairing.
