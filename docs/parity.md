@@ -164,3 +164,9 @@ In the isolated Windows 11 guest, Secure Boot and memory integrity were off and 
 After restarting the guest, the installed binary still matched 0.1.0.20 and the registry profile matched the 0.1.0.19 baseline. The running Free Magic filter matched the SHA-256 of the bundled driver. The virtual USB A1843 was healthy and the updated app read 61% charge and displayed the saved keyboard name, preset, and custom modifiers. The host A1843 Bluetooth HID node remained healthy with Magic Utilities running. The HTTPS requests, before-and-after values, and guest restart checks are recorded in `build/update-e2e-0120/verification.txt`.
 
 > Resume Free Magic 0.1.0.20 from checkpoint 56 when a Microsoft-signed driver and a published installer are available. Verify the driver with Secure Boot and memory integrity enabled, then repeat the built-in HTTPS update through the published channel and compare the saved profile. Preserve the host Bluetooth pairing.
+
+### 57. Public lab release and update manifest
+
+Published 0.1.0.20 as a GitHub prerelease with `FreeMagicSetup.exe`, the public lab certificate, and SHA-256 checksums. The installer targets Windows in test-signing mode with memory integrity off. Its public download matched the signed file's SHA-256, `57A1D1C37587BE6347D8ACC47542F99CAF53B1BDD26CED98DC69CCF19C158EBA`. The two lab app builds use the certificate pin and the dedicated manifest under `updates/lab`. [GitHub prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.20)
+
+> Resume Free Magic 0.1.0.20 from checkpoint 57. In the isolated guest, update the pinned 0.1.0.19 lab build through the public lab HTTPS manifest. Compare the registry profile and verify the filter after restart. Preserve the host Bluetooth pairing and keep Microsoft signing deferred.
