@@ -170,3 +170,9 @@ After restarting the guest, the installed binary still matched 0.1.0.20 and the 
 Published 0.1.0.20 as a GitHub prerelease with `FreeMagicSetup.exe`, the public lab certificate, and SHA-256 checksums. The installer targets Windows in test-signing mode with memory integrity off. Its public download matched the signed file's SHA-256, `57A1D1C37587BE6347D8ACC47542F99CAF53B1BDD26CED98DC69CCF19C158EBA`. The two lab app builds use the certificate pin and the dedicated manifest under `updates/lab`. [GitHub prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.20)
 
 > Resume Free Magic 0.1.0.20 from checkpoint 57. In the isolated guest, update the pinned 0.1.0.19 lab build through the public lab HTTPS manifest. Compare the registry profile and verify the filter after restart. Preserve the host Bluetooth pairing and keep Microsoft signing deferred.
+
+### 58. Built-in update from GitHub over HTTPS
+
+Installed the 0.1.0.19 lab build with the public lab feed and certificate pin in a Windows 11 guest. The application offered 0.1.0.20 and launched the installer from its download directory. The guest reported valid Authenticode, and the downloaded EXE matched the SHA-256 published in GitHub Releases. The installed 0.1.0.20 binary matched the build. The registry profile matched byte for byte, along with the keyboard name, battery saver setting, and lab feed selection. Setup displayed the restart prompt.
+
+> Resume Free Magic 0.1.0.20 from checkpoint 58. Restart the guest, compare the registry profile again, and verify the running USB filter against the published package. Keep Microsoft signing deferred and preserve the host Bluetooth pairing.

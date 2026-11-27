@@ -21,6 +21,8 @@ certutil -f -addstore TrustedPublisher .\Driver\FreeMagic-Test.cer
 
 Run `Install.cmd` and accept the UAC prompt. The installer stages the driver, adds a Start menu shortcut, and creates a Windows Installed apps entry. If setup reports `3010`, restart the test system. Open Free Magic A1843 from Start.
 
+For the standalone lab release, run the certificate commands with `.\FreeMagic-Test.cer` from the download directory and then open `FreeMagicSetup.exe`.
+
 Use Installed apps to remove Free Magic. Uninstall retains the user profile.
 
 ## Local test signing
