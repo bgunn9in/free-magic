@@ -176,3 +176,9 @@ Published 0.1.0.20 as a GitHub prerelease with `FreeMagicSetup.exe`, the public 
 Installed the 0.1.0.19 lab build with the public lab feed and certificate pin in a Windows 11 guest. The application offered 0.1.0.20 and launched the installer from its download directory. The guest reported valid Authenticode, and the downloaded EXE matched the SHA-256 published in GitHub Releases. The installed 0.1.0.20 binary matched the build. The registry profile matched byte for byte, along with the keyboard name, battery saver setting, and lab feed selection. Setup displayed the restart prompt.
 
 > Resume Free Magic 0.1.0.20 from checkpoint 58. Restart the guest, compare the registry profile again, and verify the running USB filter against the published package. Keep Microsoft signing deferred and preserve the host Bluetooth pairing.
+
+### 59. Profile and filter after the public update restart
+
+The guest retained the 0.1.0.19 registry profile, keyboard name, battery saver setting, and lab feed selection after restart. The running filter matched the bundled SYS hash. The virtual A1843 reported 61% charge over USB, and another update check reported that 0.1.0.20 was current. The 0.1.0.19 updater's temporary installer file survived the restart. The guest logged one unexpected reboot with Kernel-Power 41, EventLog 6008, and `BugcheckCode=0`. The cause remains open. The host A1843 Bluetooth node was healthy with Magic Utilities running. The evidence is in `build/update-public-0119-0120/verification.txt`. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46043613297)
+
+> Resume Free Magic from checkpoint 59. Investigate the unexpected QEMU reboot. When the next lab release is available, repeat the public update from 0.1.0.20 and verify profile retention and installer download cleanup. Keep Microsoft signing deferred and preserve the host Bluetooth pairing.
