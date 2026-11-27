@@ -55,6 +55,19 @@ For a built-in installation, build the app with `-DFREE_MAGIC_UPDATE_PUBLISHER=<
 
 Download and install is available for the default feed URLs when the app has a publisher pin. The app downloads the EXE over HTTPS and verifies the Authenticode signature, signer certificate hash, and version before Windows starts it. With a custom URL or an empty pin, the app opens the release page.
 
+### Public lab feed
+
+Build the app with `FREE_MAGIC_RELEASE_BASE=https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates/lab` and the SHA-256 of the lab signing certificate in `FREE_MAGIC_UPDATE_PUBLISHER`. Select Stable in that build to use the lab manifest. Use a separate Windows test system with test signing enabled and memory integrity off. [Lab manifest](https://github.com/bgunn9in/free-magic/blob/main/updates/lab/stable.txt)
+
+To build the lab EXE, prepare the same `FreeMagic.exe`, `Version.txt`, and signed `Driver` directory used for the lab ZIP. Point CMake at that directory. Sign the generated `FreeMagicSetup.exe` with the pinned certificate before uploading it to a prerelease.
+
+```powershell
+cmake -S installer/lab -B build/lab-setup -A x64 "-DFREE_MAGIC_LAB_PAYLOAD=<bundle-directory>"
+cmake --build build/lab-setup --config Release
+```
+
+### Updater verification
+
 Build the update verifier with the commands below. Run `update_test.exe verify <file> <version> <thumbprint>` for a local EXE or `update_test.exe download <HTTPS-URL> <version> <thumbprint>` for a download. It returns `0` on success or `1` if verification fails.
 
 ```powershell

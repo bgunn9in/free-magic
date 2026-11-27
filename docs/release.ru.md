@@ -55,6 +55,19 @@ $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free
 
 Кнопка «Скачать и установить» доступна со штатными адресами каналов, если в сборке задан отпечаток. Приложение загружает EXE по HTTPS и проверяет подпись Authenticode, хеш сертификата и версию файла перед запуском. Для своего URL или сборки без отпечатка приложение открывает страницу выпуска.
 
+### Публичный тестовый канал
+
+Соберите приложение с `FREE_MAGIC_RELEASE_BASE=https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates/lab` и укажите SHA-256 тестового сертификата в `FREE_MAGIC_UPDATE_PUBLISHER`. Выберите «Стабильный» в этой сборке, чтобы использовать тестовый манифест. Для установки нужна отдельная тестовая Windows с разрешённой тестовой подписью и выключенной «Целостностью памяти». [Тестовый манифест](https://github.com/bgunn9in/free-magic/blob/main/updates/lab/stable.txt)
+
+Для сборки EXE подготовьте `FreeMagic.exe`, `Version.txt` и каталог `Driver` с подписанным тестовым драйвером, как для лабораторного ZIP. Передайте этот каталог CMake. Подпишите полученный `FreeMagicSetup.exe` тем же сертификатом перед загрузкой в предварительный выпуск.
+
+```powershell
+cmake -S installer/lab -B build/lab-setup -A x64 "-DFREE_MAGIC_LAB_PAYLOAD=<каталог пакета>"
+cmake --build build/lab-setup --config Release
+```
+
+### Проверка обновлятора
+
 Соберите утилиту проверки обновлений командами ниже. Для локального EXE выполните `update_test.exe verify <файл> <версия> <отпечаток>`. Для загрузки выполните `update_test.exe download <HTTPS-адрес> <версия> <отпечаток>`. Успех даёт код `0`, отказ проверки даёт `1`.
 
 ```powershell
