@@ -278,3 +278,9 @@ The user paused the physical trial. The original Magic Utilities startup shortcu
 `Switch-Keyboards.cmd` opens the adjacent PowerShell menu. The local copy is beside the 0.1.0.21 payload. Opening and exiting the menu passed from a different working directory and from a path with spaces. The launcher reported a missing script and returned exit code 2.
 
 > Resume Free Magic 0.1.0.21 from checkpoint 75. Open Switch-Keyboards.cmd and verify the saved switch modes on the physical A1843 when the user is ready. Preserve the Bluetooth pairing.
+
+### 76. One downloadable switcher archive
+
+The 0.1.0.21 prerelease ZIP contains `Switch-Keyboards.cmd`, `Switch-Keyboards.ps1` and the matching lab install bundle. The downloaded ZIP matched SHA-256 `4c597bf4d37ea2131251e689515ab4a8e3bf88fc375a7082d8a84c89dd9a62dc`. The CMD menu opened from the extracted public archive and the included lab package passed its preflight check. [Switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.21/FreeMagic-Switcher-0.1.0.21.zip)
+
+> Resume Free Magic 0.1.0.21 from checkpoint 76. Use the published ZIP for the physical switcher run and verify USB, Bluetooth and sign-in startup. Preserve the working Bluetooth pairing.
