@@ -47,6 +47,20 @@ The script signs `FreeMagicFilter.sys`, generates the catalog from the package, 
 
 Setup checks for the `MagicKeyboard` driver service before changing the system. An update keeps the profile in the registry or INI file selected by the user. If setup fails, it attempts each rollback step and removes driver packages it added in that attempt. If a restore fails, setup reports which step failed and leaves the backup directory in place. [PnPUtil command syntax](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax)
 
+## Switch keyboard utilities
+
+Double-click [Switch-Keyboards.cmd](../installer/Switch-Keyboards.cmd) on Windows 11. Keep it beside `Switch-Keyboards.ps1`. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
+```
+
+Enabling a utility first disables the other one. Windows Plug and Play loads the selected driver when the A1843 connects. Disabling a utility stops it, disables its sign-in entries, backs up its driver package and removes the package from the Driver Store. The application files, settings, keyboard layouts and Bluetooth pairing stay in place.
+
+For the first Free Magic installation, put the switcher next to `Setup.ps1` in the extracted install bundle or pass the bundle path with `-BundleDirectory`. The menu asks before trusting the lab certificate on test-signing Windows. To switch back, Magic Keyboard Utilities must already be installed.
+
+The switcher requests UAC for changes. When Windows requires a restart, it offers to restart after you save your work. Open the same script after signing in and press Enter to continue the saved action. Driver backups and `switch.log` are kept in `%SystemRoot%\System32\FreeMagicA1843Switch`. [PnPUtil return values](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-return-values)
+
 ## Update channels
 
 Use Settings → Update settings to select Stable, Beta, Development, or a custom HTTPS feed. The same dialog controls the check interval. Check for updates queries the feed immediately. Check in browser opens the release page. When the app finds a newer version, you can open its release page or skip that version for the selected channel. [Public channel manifests](https://github.com/bgunn9in/free-magic/tree/main/updates)

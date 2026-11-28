@@ -14,7 +14,7 @@ The reference configuration is Magic Keyboard Utilities 3.1.6.1 with its 3.1.5.3
 | Modifiers and layout | Individual assignments, all three presets, and the Ctrl and Command or Option and Command swaps work on both sides. Right Alt acts as AltGr. Copilot matches Windows + C. | QEMU verified presets and Russian AltGr. The Copilot action sends Windows + C. Verify its effect on the physical test PC. |
 | Battery and alerts | Both transports report charge and charging status. Thresholds, dialog preferences, and reminders persist. | Physical battery readings passed over both transports. QEMU verified all three thresholds, snoozing, and restart. |
 | Name and pairing | The local name persists. A confirmed rename updates the device and Windows. A confirmed factory reset restores the default name and removes the pairing. Errors and timeouts preserve a recovery path. | QEMU covered the commands and failure cases. Verify the name shown after a physical reconnect and the factory reset on a spare A1843. |
-| Power management | Bluetooth suspend works manually and on the selected Windows events. Input and battery data return after wake. | Manual suspend and S3/S4 starting on Bluetooth passed on hardware for both A/B variants. USB-at-sleep tests, Modern Standby, and battery drain measurements remain open. |
+| Power management | Bluetooth suspend works manually and on the selected Windows events. Input and battery data return after wake. | Manual suspend and S3/S4 starting on Bluetooth passed on hardware for both A/B variants. The USB-at-sleep trials are ready to run. Modern Standby needs a host with S0 Low Power Idle. Battery drain measurements remain open. |
 | App settings | Tray startup, themes, language selection, registry and INI storage, reset, and update checks work. The app detects the keyboard layout. | QEMU verified the tray, layouts, themes, and storage. All 23 languages passed the control-size audit. The running app passed a 100% to 125% scale change in a single-display guest. |
 | Installation and rollback | Install, update, and removal preserve normal input. Updates retain the profile. Uninstall and rollback preserve Magic Keyboard Layouts. | The lab flows passed. Production tests need a Microsoft-signed package. |
 
@@ -236,3 +236,45 @@ After guest UAC approval, Windows reused the existing driver package and install
 After restarting Windows, the binary profile, display name, battery saver, update channel and storage settings matched the 0.1.0.20 baseline. The filter was running and the driver hash matched the signed payload. The 0.1.0.21 download directory was present before the app started and disappeared after launch. The one directory from the older run remained. QMP recorded one expected `guest-reset`. Windows recorded event 1074 and no new events 41 or 6008. The CPU log showed no triple fault or watchdog action. The unexpected reboot from checkpoint 59 did not recur and its cause remains unknown. The host Bluetooth A1843 remained present with Magic Utilities running. Raw logs and `verification.txt` are in `build/vm/update-0120-0121`. [Debug and Release CI](https://github.com/bgunn9in/free-magic/actions/runs/46079473164)
 
 > Resume Free Magic 0.1.0.21 from checkpoint 68. When the host is available for power tests, compare both `SelectiveSuspendOn` variants through S3 and S4 with Lightning connected before sleep. Check for Modern Standby support before scheduling a separate run. Preserve the working host Bluetooth pairing and keep Microsoft signing deferred.
+
+### 69. Host sleep capabilities and pairing baseline
+
+The physical Windows 11 host reports S3 and hibernation available. `powercfg /a` reports that the firmware does not support S0 Low Power Idle, so this host cannot run the Modern Standby trial. The A1843 Bluetooth device instance matches the previous physical run and is healthy with Magic Utilities active. The capabilities output and baseline are in `build/evidence/a1843-usb-power-0121`.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 69. Prepare both power policy variants from the signed 0.1.0.21 payload. Run the four physical Lightning trials when the user can wake the PC. Preserve the Bluetooth pairing and keep Microsoft signing deferred.
+
+### 70. Signed A/B packages and rollback preflight
+
+Both packages use the driver binary from 0.1.0.21. Variant A removes `SelectiveSuspendOn` and variant B writes DWORD `0`. The INF diff is limited to those directives. Both packages passed InfVerif and Inf2Cat, and both catalog signatures verified against Free Magic Local Test. The vendor rollback INF and SYS match the active package, and its catalog is valid. The packages, switch script and verification records are in `build/evidence/a1843-usb-power-0121`. The four physical trials are scheduled for when the user can wake the PC.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 70. Use the staged A/B packages in `build/evidence/a1843-usb-power-0121`. With Lightning attached before and after sleep, run A/S3, A/S4, B/S3 and B/S4 using `Measure-PowerTransition.ps1` and `Measure-PowerInput.ps1` in `build/hardware-a1843` with `-Transport usb`. Record the transition events, Fn and Eject presses and releases, and battery reading after wake. Restore Magic Utilities, verify the same Bluetooth pairing after disconnecting Lightning, and keep Microsoft signing deferred.
+
+### 71. Physical desktop preview and driver replacement diagnosis
+
+The 0.1.0.21 desktop application opened on physical Windows. The first driver switches staged the expected package but did not attach its filter to the USB stack. PnPUtil returned 259. With the vendor package removed first, PnPUtil returned 3010, and SetupAPI identified `PNP_VetoOutstandingOpen` on an A1843 HID collection. Each attempt restored the vendor filter, removed the temporary certificate trust and kept the same Bluetooth device instance. The preserved transcripts and rollback checks are in `build/evidence/a1843-usb-power-0121`.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 71. Disable and stop the Magic Utilities service and app before changing the driver. Back up its startup shortcut, install the lab package on the physical PC, and set Free Magic to run at sign-in. Preserve the existing Bluetooth pairing.
+
+### 72. Magic Utilities restored for normal use
+
+The user paused the physical trial. The original Magic Utilities startup shortcut matched its backup and launched the app. Windows reported the vendor service running with automatic startup and `MagicKeyboard` running in the A1843 USB stack. The saved Bluetooth device instance matched the baseline. Free Magic was closed, its sign-in entry was absent, and its package was absent from the Driver Store. The stopped `FreeMagicFilter` registration was disabled and marked for deletion. The host was left running. Verification is in `build/evidence/a1843-host-0121/host-restored.json`.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 72. Prepare the forward and rollback commands offline. Keep Magic Utilities active while the user finishes playing.
+
+### 73. Reboot-aware host switch prepared
+
+`Start-FreeMagic-Test.cmd` and `Restore-Magic-Utilities.cmd` are in `build/evidence/a1843-host-0121`. The forward command backs up the vendor startup shortcut, disables its service, uses the signed 0.1.0.21 payload, and registers Free Magic to start at sign-in. The rollback command restores the vendor package, service and shortcut. PnPUtil exit 3010 checkpoints the current phase for the next boot. Windows PowerShell parsed the scripts, and a local self-check verified all three checkpoint records. The revised switch awaits a physical run. The existing disabled driver record requires a restart before installation can continue.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 73 after the user is ready. Restart Windows to finish the previous PnP removal, then run the prepared host switch and resume it after any requested restart. Verify the Free Magic filter, sign-in startup, USB and Bluetooth while preserving the saved pairing.
+
+### 74. Single switcher for both keyboard utilities
+
+`installer/Switch-Keyboards.ps1` offers five actions and a read-only status view. The switcher exports driver packages before removal, changes matching startup entries and verifies the selected filter. PnPUtil code 3010 saves the action for the next boot. Windows PowerShell 5.1 and PowerShell 7 passed the mocked action, backup-failure and reboot tests. Status was checked on the host with Magic Utilities active. A copy beside the 0.1.0.21 payload is in `build/evidence/a1843-host-0121`. The older launchers are archived in its `checkpoint-73` directory.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 74 after the user is ready. Use Switch-Keyboards.ps1 to verify Free Magic, Magic Utilities and Off on the physical A1843. Check each sign-in entry and filter stack. Preserve the Bluetooth pairing and defer Microsoft signing.
+
+### 75. Double-click switcher launcher
+
+`Switch-Keyboards.cmd` opens the adjacent PowerShell menu. The local copy is beside the 0.1.0.21 payload. Opening and exiting the menu passed from a different working directory and from a path with spaces. The launcher reported a missing script and returned exit code 2.
+
+> Resume Free Magic 0.1.0.21 from checkpoint 75. Open Switch-Keyboards.cmd and verify the saved switch modes on the physical A1843 when the user is ready. Preserve the Bluetooth pairing.
