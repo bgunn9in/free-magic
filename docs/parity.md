@@ -442,3 +442,9 @@ After restarting the vendor guest, DisableMagicUtilities resumed and returned 0.
 After the real 3010 and restart, PnPUtil reported the signed Magic Keyboard package staged and current. The switcher returned 1 because the driver failed to attach. The USB MI_01 node reported CM_PROB_FAILED_START (code 10, NTSTATUS 0xC0000001), and its stack contained only usbccgp. MagicKeyboard was stopped. With no active filter at the start of activation, the switcher left the failed package in place and HidUsb did not recover. The guest transcript records the failure and the device properties.
 
 > Resume Free Magic from checkpoint 102. Roll back a failed activation to native Windows input if neither filter was active. Reproduce the failure in the USB guest and verify shutdown of both utilities, then re-enable Free Magic. Continue the Bluetooth S4 input test on the independent overlay.
+
+### 103. Failed activation now schedules or completes native input recovery
+
+If activation fails after changing the stack and neither filter was active, the switcher backs up and removes the failed target. The original failure is still reported. A rollback that requires a restart records removal of the failed target as the pending action. The regression covers immediate recovery, restart recovery and failure before activation. It passed in Windows PowerShell 5.1 and PowerShell 7. The previous filter is still the rollback target when it was active.
+
+> Resume Free Magic from checkpoint 103. Verify recovery, Off and reactivation in the virtual USB guest. Finish Bluetooth input and battery reporting after S4, then refresh the switcher ZIP if the live regression passes.

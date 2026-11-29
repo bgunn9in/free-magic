@@ -478,7 +478,10 @@ function Invoke-SwitchAction([string]$Mode) {
             Invoke-Sc @('delete', $apps.MagicUtilities.Driver)
             if (Get-DriverSetting MagicUtilities) { $script:restartNeeded = $true; return }
         }
-        if ($plan.On) { Enable-Program $plan.On $inf $install $certificate }
+        if ($plan.On) {
+            $script:activationStarted = $plan.On
+            Enable-Program $plan.On $inf $install $certificate
+        }
         $completed = $true
     } finally {
         if ($setup) {
@@ -490,12 +493,17 @@ function Invoke-SwitchAction([string]$Mode) {
 }
 
 function Invoke-SwitchWithRecovery([string[]]$Active) {
+    $script:activationStarted = $null
     try { Invoke-SwitchAction $Action }
     catch {
         $failure = $_
         Write-Warning $failure.Exception.Message
-        if ($changesStarted -and $Active.Count -eq 1 -and $Active[0] -ne $Action) {
-            $restore = $Active[0]
+        $restore = if ($changesStarted -and $Active.Count -eq 1 -and $Active[0] -ne $Action) {
+            $Active[0]
+        } elseif (!$Active.Count -and $activationStarted) {
+            "Disable$activationStarted"
+        }
+        if ($restore) {
             if (!$restartNeeded) {
                 try { Invoke-SwitchAction $restore }
                 catch { throw "Switch failed: $failure. Recovery failed: $_. Driver backups are in $stateDirectory." }
@@ -505,7 +513,8 @@ function Invoke-SwitchWithRecovery([string[]]$Active) {
                 return
             }
             if (Test-Path -LiteralPath $pendingPath) { Remove-Item -LiteralPath $pendingPath }
-            Write-Host "Restored $restore."
+            if ($Active.Count) { Write-Host "Restored $restore." }
+            else { Write-Host "Rolled back the failed activation with $restore." }
         }
         throw $failure
     }

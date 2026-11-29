@@ -33,6 +33,7 @@ $script:calls = [Collections.Generic.List[string]]::new()
 $script:restartNeeded = $false
 $script:changesStarted = $false
 $script:requireRestart = $false
+$script:requireRollbackRestart = $false
 $script:failBackup = $false
 $script:leavePending = $false
 $script:failEnable = $false
@@ -47,7 +48,9 @@ function Backup-Packages([string]$Kind) {
 }
 function Disable-Program([string]$Kind) {
     $script:calls.Add("off $Kind")
-    if ($script:requireRestart) { $script:restartNeeded = $true }
+    if ($script:requireRestart -or ($script:requireRollbackRestart -and $Kind -eq 'MagicUtilities')) {
+        $script:restartNeeded = $true
+    }
 }
 function Remove-LabTrust { $script:calls.Add('remove test trust') }
 function Enable-Program([string]$Kind) {
@@ -117,6 +120,30 @@ New-Item -ItemType Directory -Path $stateDirectory | Out-Null
 $pendingPath = Join-Path $stateDirectory 'pending.json'
 function Get-BootMarker { 'boot-100' }
 try {
+    $Action = 'MagicUtilities'
+    $script:calls.Clear()
+    try { Invoke-SwitchWithRecovery @(); throw 'missing activation error' }
+    catch { Assert-Equal $_.Exception.Message 'control exchange failed for MagicUtilities' }
+    $rollbackCalls = 'backup FreeMagic,off FreeMagic,remove test trust,on MagicUtilities,backup MagicUtilities,off MagicUtilities'
+    Assert-Equal ($script:calls -join ',') $rollbackCalls
+
+    $script:calls.Clear()
+    $script:requireRollbackRestart = $true
+    Invoke-SwitchWithRecovery @()
+    Assert-Equal ($script:calls -join ',') $rollbackCalls
+    Assert-Equal $script:restartNeeded $true
+    Assert-Equal (Get-PendingSwitch).Action 'DisableMagicUtilities'
+    $script:requireRollbackRestart = $false
+    $script:restartNeeded = $false
+
+    $script:calls.Clear()
+    $script:failBackup = $true
+    try { Invoke-SwitchWithRecovery @(); throw 'missing backup error' }
+    catch { Assert-Equal $_.Exception.Message 'backup failed' }
+    Assert-Equal ($script:calls -join ',') 'backup FreeMagic'
+    $script:failBackup = $false
+    $script:failEnable = $false
+
     $Action = 'FreeMagic'
     $BundleDirectory = 'C:\QA\payload'
     $Lab = $true
