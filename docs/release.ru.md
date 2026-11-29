@@ -49,7 +49,7 @@ $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free
 
 ## Переключение между утилитами
 
-Скачайте ZIP, распакуйте его целиком и дважды щёлкните по `Switch-Keyboards.cmd` в Windows 11. В архиве есть PowerShell-скрипт и тестовый установочный комплект 0.1.0.21. В меню можно включить Free Magic или Magic Utilities, выключить каждую по отдельности или обе сразу. При запуске скрипта из 64-разрядной Windows PowerShell параметр `-Action Status` показывает состояние приложений и драйверов без запроса UAC. [Скачать ZIP с переключателем](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.21/FreeMagic-Switcher-0.1.0.21.zip)
+Скачайте ZIP, распакуйте его целиком и дважды щёлкните по `Switch-Keyboards.cmd` в Windows 11. В архиве есть PowerShell-скрипт, подписанный тестовый установщик 0.1.0.22 и его открытый сертификат. В меню можно включить Free Magic или Magic Utilities, выключить каждую по отдельности или обе сразу. При запуске скрипта из 64-разрядной Windows PowerShell параметр `-Action Status` показывает состояние приложений и драйверов без запроса UAC. [Скачать ZIP с переключателем](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.22/FreeMagic-Switcher-0.1.0.22.zip)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
@@ -57,7 +57,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
 
 При включении одной утилиты скрипт сначала отключает другую. Драйвер выбранной утилиты загружает Windows Plug and Play при подключении A1843. При отключении скрипт закрывает приложение, убирает его из автозагрузки, сохраняет пакет драйвера и снимает его из Driver Store. Файлы приложений, настройки, раскладки и Bluetooth-пара сохраняются.
 
-Для тестового пакета меню запросит согласие на доверие к сертификату. Windows должна быть в тестовом режиме. Чтобы вернуться к Magic Keyboard Utilities, приложение должно быть установлено. Если запускаете скрипт из исходников с другим комплектом Free Magic, передайте путь к нему через `-BundleDirectory`.
+Для тестового пакета меню запросит согласие на доверие к сертификату. Windows должна быть в тестовом режиме. Чтобы вернуться к Magic Keyboard Utilities, приложение должно быть установлено. При запуске скрипта из исходников передайте через `-BundleDirectory` папку с подписанным установщиком и его сертификатом. Переключатель проверит установщик до снятия рабочего драйвера.
 
 Запрос UAC появляется перед изменениями. Если Windows потребует перезагрузку, сохраните работу и подтвердите её или отложите. После входа запустите тот же скрипт и нажмите Enter для продолжения. Резервные копии и журнал `switch.log` находятся в `%SystemRoot%\System32\FreeMagicA1843Switch`. [Коды возврата PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-return-values)
 

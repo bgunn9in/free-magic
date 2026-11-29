@@ -338,3 +338,9 @@ The 0.1.0.22 installer from commit `1a8c761` returned 0 in both the USB and Blue
 The event-based guest probe observed all 25 expected key presses and releases, including Fn, Eject and the assigned modifiers. USB reported 61% and Bluetooth 82%. The test uses virtual QEMU devices. Evidence is in `build/vm/audit-0122/usb-input-after-fix.txt` and `build/vm/audit-0122-bt/bt-input-after-fix.txt`.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 85. Finish the switcher and power matrix and verify the lab release and public update. Keep the host pairing and defer Microsoft signing.
+
+### 86. Lab prerelease published
+
+Both Windows CI jobs passed on the tagged revision `bfc8eed`. The public prerelease includes the signed installer, public test certificate, one switcher ZIP and SHA-256 checksums. All four files downloaded anonymously and matched their local hashes. The ZIP extracted into a path with spaces and its copy of the installer matched the standalone asset. The lab feed still points to 0.1.0.21 pending the next update check. [Prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.22) · [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46258348329)
+
+> Resume Free Magic 0.1.0.22 from checkpoint 86. Open the public ZIP menu in QEMU, advance the lab feed and run the built-in .21 to .22 update. Finish the switcher and power matrix.

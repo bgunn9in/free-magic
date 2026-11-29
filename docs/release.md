@@ -49,7 +49,7 @@ Setup checks for the `MagicKeyboard` driver service before changing the system. 
 
 ## Switch keyboard utilities
 
-Download the ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script and the 0.1.0.21 lab install bundle. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Download the switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.21/FreeMagic-Switcher-0.1.0.21.zip)
+Download the ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script, the signed 0.1.0.22 lab installer, and its public certificate. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Download the switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.22/FreeMagic-Switcher-0.1.0.22.zip)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
@@ -57,7 +57,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
 
 Enabling a utility first disables the other one. Windows Plug and Play loads the selected driver when the A1843 connects. Disabling a utility stops it, disables its sign-in entries, backs up its driver package and removes the package from the Driver Store. The application files, settings, keyboard layouts and Bluetooth pairing stay in place.
 
-The menu asks before trusting the lab certificate on test-signing Windows. To switch back, Magic Keyboard Utilities must already be installed. When running the switcher from source with a different Free Magic bundle, pass its path with `-BundleDirectory`.
+The menu asks before trusting the lab certificate on test-signing Windows. To switch back, Magic Keyboard Utilities must already be installed. When running the switcher from source, pass the folder containing the signed lab installer and its certificate with `-BundleDirectory`. The switcher verifies the installer before it removes an active driver.
 
 The switcher requests UAC for changes. When Windows requires a restart, it offers to restart after you save your work. Open the same script after signing in and press Enter to continue the saved action. Driver backups and `switch.log` are kept in `%SystemRoot%\System32\FreeMagicA1843Switch`. [PnPUtil return values](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-return-values)
 
