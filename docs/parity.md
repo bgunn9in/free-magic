@@ -344,3 +344,21 @@ The event-based guest probe observed all 25 expected key presses and releases, i
 Both Windows CI jobs passed on the tagged revision `bfc8eed`. The public prerelease includes the signed installer, public test certificate, one switcher ZIP and SHA-256 checksums. All four files downloaded anonymously and matched their local hashes. The ZIP extracted into a path with spaces and its copy of the installer matched the standalone asset. The lab feed still points to 0.1.0.21 pending the next update check. [Prerelease](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.22) · [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46258348329)
 
 > Resume Free Magic 0.1.0.22 from checkpoint 86. Open the public ZIP menu in QEMU, advance the lab feed and run the built-in .21 to .22 update. Finish the switcher and power matrix.
+
+### 87. Virtual USB after hibernation and Bluetooth command recovery
+
+The guest reported that graphics disabled S3 and its firmware lacks S0 Low Power Idle. Windows handled a sleep request by hibernating. QMP logged `SUSPEND_DISK`, guest shutdown and the requested host reset. The same PowerShell command returned after resume, with Kernel-Power events 42 and 107. With the USB fixture kept attached, the guest received every expected press and release and read 61%. The Bluetooth fixture separately accepted, rejected and timed out a driver command, then reconnected its HID channels and accepted the command again. The Bluetooth command test covers device acknowledgements.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 87. Complete the switcher matrix and Windows Bluetooth pairing tests in the isolated guests. Continue the public update. Use the QMP and Windows logs to distinguish S4 from unsupported S3 and S0.
+
+### 88. Public switcher menu and lab feed
+
+The anonymous ZIP download opened the CMD menu inside QEMU from a folder with spaces. Commit `8856b64` advanced the lab manifest. The canonical unauthenticated HTTPS endpoint returned 0.1.0.22 and the published release URL.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 88. Verify the built-in HTTPS upgrade from the saved 0.1.0.21 layer, then reboot and compare the profile, filter and download directory. Restore the earlier lab manifest if the public update fails.
+
+### 89. Public download trust check
+
+The installed 0.1.0.21 app offered 0.1.0.22 through the public HTTPS lab feed. Its new temporary directory contained the Owner marker. Windows validated Authenticode against Free Magic Local Test and the downloaded SHA-256 matched the release. The saved baseline contains the registry profile, battery saver, update channel and previous temporary directory. The installer offered the expected publisher in UAC. Installation, restart and cleanup still need guest verification. Evidence is in `build/vm/audit-0122-public/qemu-desktop-serial.log`.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 89. Check the guest installer result and investigate any failure. Verify the running driver, profile and cleanup after a recorded guest restart. Finish the switcher matrix and Bluetooth pairing checks in the isolated overlays.
