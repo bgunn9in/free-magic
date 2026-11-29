@@ -518,3 +518,9 @@ This trial verified the reported percentage and charging state at the current le
 The settings app now has Overview, Keys, Power and Settings pages. The dark theme uses the WINTERMUTE desktop palette. The key editor shows a physical label and an assigned role for each modifier, with a separate list to change the selected key. Native hints describe controls, list choices and menu options. English and Russian retain their previous preference values. A saved value for a removed locale opens the app in English. The layout test checked the two locales, three DPI settings, page visibility and control hint registration. Debug and Release CTest each passed 6/6. [WINTERMUTE palette](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
 
 > Resume Free Magic from checkpoint 113. Use the redesigned app to verify modifier assignments and the app's hint text in English and Russian. Keep the physical A1843 Bluetooth pairing intact.
+
+### 114. Illustrated English and Russian guides
+
+Both guides cover installation, the four app pages and recovery. Each includes four screenshots of the redesigned Win32 controls in the matching language. The captures ran on a separate Windows desktop with sample values and no device operations. Local guide links and all eight PNGs were checked. [English guide](guide.md) · [Russian guide](guide.ru.md)
+
+> Resume Free Magic from checkpoint 114. Try the WINTERMUTE build on the test stand, verify actual hover hints and saved assignments, then update the release if requested. Keep the physical A1843 Bluetooth pairing.
