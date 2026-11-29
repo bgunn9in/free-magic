@@ -8,7 +8,7 @@ if ($errors) { throw ($errors -join "`n") }
 
 foreach ($name in 'Get-Plan','Test-StartupCommand','Get-PendingSwitch','Save-PendingSwitch','Invoke-SwitchAction',
     'Invoke-SwitchWithRecovery','Get-PackageIdentity','Find-CachedInf','Get-BundleSetup',
-    'Get-KeyboardNodes','Clear-PnpSnapshot') {
+    'Get-KeyboardNodes','Clear-PnpSnapshot','Test-UacCancellation') {
     $definition = $scriptAst.Find({ param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
     }, $false)
@@ -19,6 +19,9 @@ foreach ($name in 'Get-Plan','Test-StartupCommand','Get-PendingSwitch','Save-Pen
 function Assert-Equal($Actual, $Expected) {
     if ($Actual -cne $Expected) { throw "Expected [$Expected], got [$Actual]." }
 }
+
+Assert-Equal (Test-UacCancellation ([InvalidOperationException]::new('cancelled', [ComponentModel.Win32Exception]::new(1223)))) $true
+Assert-Equal (Test-UacCancellation ([ComponentModel.Win32Exception]::new(5))) $false
 
 $apps = @{
     FreeMagic = @{ Exe = Join-Path $PSHOME 'powershell.exe'; Driver = 'FreeMagicFilter' }
@@ -184,4 +187,22 @@ Assert-Equal $script:scans 1
 Clear-PnpSnapshot
 Assert-Equal @(Get-KeyboardNodes).Count 1
 Assert-Equal $script:scans 2
+
+$getPackages = $scriptAst.Find({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-Packages'
+}, $false)
+. ([scriptblock]::Create($getPackages.Extent.Text))
+$apps.FreeMagic.Provider = 'Free Magic'
+$apps.MagicUtilities.Provider = 'Magic Utilities Pty Ltd'
+$apps.MagicUtilities.Inf = 'MagicKeyboard.inf'
+function Get-WindowsDriver {
+    param([switch]$Online)
+    $script:scans++
+    [pscustomobject]@{ Driver = 'oem1.inf'; ProviderName = 'Free Magic'; OriginalFileName = 'C:\Fixture\FreeMagicFilter.inf' }
+    [pscustomobject]@{ Driver = 'oem2.inf'; ProviderName = 'Magic Utilities Pty Ltd'; OriginalFileName = 'C:\Fixture\MagicKeyboard.inf' }
+}
+Clear-PnpSnapshot
+Assert-Equal (Get-Packages FreeMagic).Driver 'oem1.inf'
+Assert-Equal (Get-Packages MagicUtilities).Driver 'oem2.inf'
+Assert-Equal $script:scans 3
 'Keyboard switch plan, reboot and failure tests passed.'

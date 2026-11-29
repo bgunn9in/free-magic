@@ -296,3 +296,15 @@ Started from `8aec3a2`. The switcher uses the typed administrator role and verif
 Pair and unpair have deadlines and reconcile the resulting pairing state after failure. Driver polling runs on a worker. The power notification waits at most 200 ms for the Bluetooth sleep request, and the driver alone sends it after a rename. The manual-update regression exercises a channel change with scheduled checks disabled. All six Release CTests and the updater cleanup test passed. WDK 26100 built the test-signed runtime filter. InfVerif passed and Inf2Cat reported zero errors and warnings. The signed candidate is in `build/audit-0122/release/assets`.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 78. Finish Debug and QEMU acceptance, including virtual Bluetooth repair, before publishing the prerelease and checking the public HTTPS update.
+
+### 79. Windows CI and signed release candidate
+
+Debug and Release passed six CTests and the updater cleanup test. Both Windows CI jobs passed for `d0db200`. Driver package version `0.1.0.12` lets PnP rank the rebuilt package ahead of the previous package. The signed installer and the ZIP with the CMD launcher, script and public certificate are under `build/audit-0122/release/assets`. The ZIP extracted into a path with spaces. The test update manifest still points to 0.1.0.21. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46253871611)
+
+> Resume Free Magic 0.1.0.22 from checkpoint 79. Test the signed candidate, first in QEMU against the USB and Bluetooth fixtures and then through the public update channel. Keep the host pairing and boot settings.
+
+### 80. Guest CMD launcher and UAC cancellation
+
+The CMD launcher opened the menu from `%LOCALAPPDATA%\Free Magic Audit` in QEMU. Choosing Disable Free Magic requested UAC. Cancelling left the guest driver running. Windows PowerShell wrapped error 1223 and displayed a stack trace. The switcher now recognises the nested code. The regression tests wrapped cancellation and a distinct access-denied error. The Bluetooth guest showed the signed installer's pinned test publisher in UAC.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 80. Recheck the cancellation message in QEMU. Verify the switcher after consent, record the installed package and profile exchange, and complete the guest and public release checks.

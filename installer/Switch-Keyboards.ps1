@@ -43,6 +43,13 @@ function Get-Plan([string]$Mode) {
     }
 }
 
+function Test-UacCancellation([Exception]$Exception) {
+    for (; $Exception; $Exception = $Exception.InnerException) {
+        if ($Exception -is [ComponentModel.Win32Exception] -and $Exception.NativeErrorCode -eq 1223) { return $true }
+    }
+    return $false
+}
+
 function Get-BootMarker {
     'boot-' + (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks
 }
@@ -421,6 +428,7 @@ function Enable-Program([string]$Kind, [string]$Inf, $Setup, [string]$Certificat
                 throw 'The Free Magic control interface timed out.'
             }
             if ($probe.ExitCode) { throw 'Free Magic could not exchange a profile with the driver.' }
+            Write-Host 'Free Magic profile exchange succeeded.'
         }
         if ($Kind -eq 'MagicUtilities') {
             Set-Service -Name $vendorService -StartupType Automatic
@@ -559,10 +567,11 @@ if (!$Worker) {
     $parameters = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Worker -OriginSid {1} -Action {2} -BundleDirectory "{3}"' -f
         $PSCommandPath, $sid, $Action, $BundleDirectory
     if ($Lab) { $parameters += ' -Lab' }
+    if ($VerbosePreference -eq 'Continue') { $parameters += ' -Verbose' }
     try {
         $result = Start-Process -FilePath $windowsPowerShell -ArgumentList $parameters -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-    } catch [ComponentModel.Win32Exception] {
-        if ($_.Exception.NativeErrorCode -eq 1223) { Write-Host 'Cancelled at UAC.'; exit 1223 }
+    } catch {
+        if (Test-UacCancellation $_.Exception) { Write-Host 'Cancelled at UAC.'; exit 1223 }
         throw
     }
     if ($result.ExitCode -eq 3010) {
