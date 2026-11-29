@@ -424,3 +424,9 @@ The public-update guest completed a clean reinstall from the released installer 
 A parallel run in the same CMake build tree exposed a shared report path. Debug and Release both opened localization-audit.tsv, and one run failed. CTest now passes a configuration-specific report path. Both full suites passed 6/6 on the next parallel run. The switcher regressions also passed in Windows PowerShell and PowerShell 7. The saved QEMU disks reopened after host maintenance, and the existing host A1843 Bluetooth HID device was healthy with the Magic Utilities services running.
 
 > Resume Free Magic from checkpoint 99. Finish the live switcher matrix, verify Free Magic actually starts after guest sign-in, and replay Bluetooth S4 through virtual key input and battery reporting. Preserve the host pairing and the public 0.1.0.22 installer.
+
+### 100. Free Magic started at guest sign-in
+
+The refreshed release CMD helper enabled Free Magic, registered the sign-in entry and returned 0. After a new Windows sign-in, the guest probe found a FreeMagic.exe process launched with --startup, a running filter in the virtual A1843 USB stack, and the same user profile as before the .21 to .22 update. The guest returned FM_SIGNIN_EXIT=0. Evidence is in `build/vm/audit-0122-public/continued-serial.log` and `free-mode-cmd-accepted.png`.
+
+> Resume Free Magic from checkpoint 100. Complete the remaining switch modes from the vendor overlay, then finish Bluetooth S4 input and charge. Keep 0.1.0.22 available in the public lab channel.
