@@ -436,3 +436,9 @@ The refreshed release CMD helper enabled Free Magic, registered the sign-in entr
 After restarting the vendor guest, DisableMagicUtilities resumed and returned 0. Both filters were absent from the A1843 stack, the Free Magic sign-in entry was absent, and Windows received the press and release of the virtual E key through HidUsb. The next action staged the genuine Magic Keyboard package and returned a real 3010 with MagicUtilities saved as pending. The evidence is in `build/vm/audit-0122/continued-serial.log`.
 
 > Resume Free Magic from checkpoint 101. Finish the pending MagicUtilities activation after the guest restart, then verify Off and FreeMagic. Complete the Bluetooth S4 run once the guest has finished applying Windows updates.
+
+### 102. Vendor activation left the virtual USB node in error
+
+After the real 3010 and restart, PnPUtil reported the signed Magic Keyboard package staged and current. The switcher returned 1 because the driver failed to attach. The USB MI_01 node reported CM_PROB_FAILED_START (code 10, NTSTATUS 0xC0000001), and its stack contained only usbccgp. MagicKeyboard was stopped. With no active filter at the start of activation, the switcher left the failed package in place and HidUsb did not recover. The guest transcript records the failure and the device properties.
+
+> Resume Free Magic from checkpoint 102. Roll back a failed activation to native Windows input if neither filter was active. Reproduce the failure in the USB guest and verify shutdown of both utilities, then re-enable Free Magic. Continue the Bluetooth S4 input test on the independent overlay.
