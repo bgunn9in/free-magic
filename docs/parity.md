@@ -454,3 +454,9 @@ If activation fails after changing the stack and neither filter was active, the 
 The Windows 11 Bluetooth guest ran hibernation on the published 0.1.0.22 app. QMP recorded SUSPEND_DISK, guest shutdown, one deliberate system reset and resume. Windows logged Kernel-Power events 42 and 107. After unlock, the existing virtual HID channel resumed. The full input probe returned FM_INPUT KEYS=1 BATTERY=82 and exit 0. The reset added 25 CPU reset records without a triple fault. The evidence is in build/vm/audit-0122-bt. S3 and S0 were unavailable in this guest.
 
 > Resume Free Magic from checkpoint 104. Verify the pending USB rollback after the restart, run Off and FreeMagic, then check and publish the updated switcher ZIP. Keep the public 0.1.0.22 installer and feed byte-for-byte unchanged.
+
+### 105. Real rollback restored native USB input
+
+The revised switcher repeated the Magic Utilities activation failure in the same USB guest. It removed the failed package and returned 3010 with DisableMagicUtilities as the pending action. QMP recorded the requested guest reset. After sign-in, the pending action returned 0, both filters and sign-in entries were absent, and the native HidUsb stack delivered both an E key press and release. The run used the genuine vendor package and the existing synthetic USB A1843.
+
+> Resume Free Magic from checkpoint 105. Publish the corrected switcher ZIP, fetch it anonymously and open the menu from a folder with spaces. Record the final Off and FreeMagic results and check GitHub Actions.
