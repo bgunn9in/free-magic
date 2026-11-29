@@ -412,3 +412,9 @@ A separate Bluetooth query probe returned zero matching paired endpoints in 811 
 The revised app checks paired endpoints by the same Bluetooth address after a refusal or timeout. In the Bluetooth guest, declining the native request now returned “The A1843 is unpaired. Add it through Bluetooth pairing.” The app had reported an inconclusive lookup with the released executable in the same scenario. The candidate SHA-256 starts with ea2dd3fa. The exact hash and pairing dialog are in `build/vm/audit-0122-bt`. This correction is in source for the next application build. The 0.1.0.22 installer on the lab feed still has the SHA-256 used in checkpoint 90.
 
 > Resume Free Magic from checkpoint 97. Verify the remaining switcher modes and the clean installation in the guests. Keep the verified 0.1.0.22 lab update available and carry the Windows pairing-state correction into the next versioned build.
+
+### 98. Clean reinstall and pairing timeout replay
+
+The public-update guest completed a clean reinstall from the released installer after removing the old package and restarting. The preflight found no installed app, filter service or Free Magic package in Driver Store. Setup returned 0. The app hash matched the public release, the retained profile matched the original, and the control probe succeeded. In the Bluetooth candidate, leaving the Windows confirmation unanswered also returned the actual unpaired state. The native wizard was able to recreate the virtual pair. Raw evidence is in the public guest serial transcript and `repair-timeout-outcome.png` in the Bluetooth guest.
+
+> Resume Free Magic from checkpoint 98. Check the remaining switch modes and the actual sign-in startup. Finish S4 on virtual Bluetooth and record the final host pairing check. Keep the 0.1.0.22 lab installer and channel available.
