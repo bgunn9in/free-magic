@@ -540,3 +540,19 @@ Overview now shows Apple Magic Keyboard 2 and the detected variant. Windows repo
 The read-only probe recognized A1843 on the working Bluetooth pair. Tests covered both transport formats for each model, unmatched IDs, A1843-only recovery targets and the model-dependent Keys controls at three DPIs in both languages. Debug and Release each passed all six CTests. The A1644 cases used fixtures.
 
 > Resume Free Magic from checkpoint 116. Verify the new model name and the WINTERMUTE theme and tray on the test stand. If a physical A1644 is available, capture its USB and Bluetooth HID descriptors and check model detection before enabling any filter features. Preserve the working A1843 Bluetooth pair.
+
+### 117. Model name, themes and tray tested in Windows 11
+
+Free Magic ran in a separate QEMU disk layer with the virtual Bluetooth A1843. Overview displayed Apple Magic Keyboard 2, With Numeric Keypad · A1843, an active filter and 82% charge. The Settings picker switched from Dark to Light. The tray Appearance submenu showed Light checked and switched the same running process back to Dark. Match Windows followed a change to Dark in Windows Personalization. Closing the window hid it, Open Free Magic restored it, and Exit removed the icon and closed the process. The Windows notification area showed the new icon and the Bluetooth and battery tooltip.
+
+Screenshots and the guest state log are in `build/vm/ui-116`. The theme menu exposed a separate bug. The hover tip was clipped at the right edge of the screen.
+
+> Resume Free Magic from checkpoint 117. Fix the clipped tray menu tooltip and repeat the right-edge hover in QEMU, then verify that the selected theme survives relaunch. Preserve the working A1843 Bluetooth pair.
+
+### 118. Tooltips fixed and the saved theme verified after relaunch
+
+The settings window now handles custom drawing only for buttons. Windows draws the tooltip with its own font and positions tracked tooltips at the screen edge. The final build displayed the complete Appearance hint at the right edge, the Match Windows hint in the tray submenu and the Appearance hint over the Settings picker. The Match Windows choice persisted after Exit and relaunch. Captures confirmed both palettes when Windows was set to Light or Dark. [Win32 tracking tooltip placement](https://learn.microsoft.com/en-us/windows/win32/controls/ttm-trackposition)
+
+Debug and Release passed all six CTests each. The test used a virtual A1843. Before and after the run, the physical Bluetooth instance and the installed Free Magic executable had the same hashes, and the Bluetooth node reported OK. Evidence is in `build/vm/ui-116/serial.log`, `tooltip-right-validated.png`, `tooltip-control-validated.png`, `host-before.json` and `host-after.json`.
+
+> Resume Free Magic from checkpoint 118. On the test stand, save a modifier assignment in the WINTERMUTE interface, relaunch Free Magic, and verify the saved assignment and the resulting key input. Preserve the working physical A1843 Bluetooth pair.

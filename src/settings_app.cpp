@@ -2595,6 +2595,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     case WM_NOTIFY: {
         const auto* notification = reinterpret_cast<const NMHDR*>(lparam);
         if (notification->code != NM_CUSTOMDRAW) break;
+        wchar_t controlClass[8]{};
+        if (!GetClassNameW(notification->hwndFrom, controlClass, ARRAYSIZE(controlClass)) ||
+            lstrcmpiW(controlClass, L"Button") != 0) break;
         const auto& draw = *reinterpret_cast<const NMCUSTOMDRAW*>(notification);
         const auto id = notification->idFrom;
         if (id >= IDC_MOD_FIRST && id < IDC_MOD_FIRST + modifiableKeyCount) {

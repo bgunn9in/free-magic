@@ -4,7 +4,6 @@
 
 #include <commctrl.h>
 #include <windowsx.h>
-#include <algorithm>
 #include <memory>
 
 namespace free_magic {
@@ -21,7 +20,7 @@ struct HoverTip {
     HoverTip(HWND owner, HWND tracker) : tooltip(createSettingsTips(owner)) {
         tool.hwnd = tracker;
         tool.uId = 1;
-        tool.uFlags = TTF_TRACK | TTF_ABSOLUTE | TTF_TRANSPARENT;
+        tool.uFlags = TTF_TRACK | TTF_TRANSPARENT;
         tool.lpszText = const_cast<wchar_t*>(L"");
         if (tooltip) SendMessageW(tooltip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
     }
@@ -58,17 +57,7 @@ struct HoverTip {
         tool.lpszText = const_cast<wchar_t*>(text);
         SendMessageW(tooltip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&tool));
         const int gap = MulDiv(15, GetDpiForWindow(tool.hwnd), 96);
-        int x = cursor.x + gap;
-        int y = cursor.y + gap;
-        MONITORINFO monitor{sizeof(monitor)};
-        if (GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), &monitor)) {
-            const auto size = SendMessageW(tooltip, TTM_GETBUBBLESIZE, 0, reinterpret_cast<LPARAM>(&tool));
-            if (x + LOWORD(size) > monitor.rcWork.right)
-                x = std::max(monitor.rcWork.left, cursor.x - gap - LOWORD(size));
-            if (y + HIWORD(size) > monitor.rcWork.bottom)
-                y = std::max(monitor.rcWork.top, cursor.y - gap - HIWORD(size));
-        }
-        SendMessageW(tooltip, TTM_TRACKPOSITION, 0, MAKELPARAM(x, y));
+        SendMessageW(tooltip, TTM_TRACKPOSITION, 0, MAKELPARAM(cursor.x + gap, cursor.y + gap));
         SendMessageW(tooltip, TTM_TRACKACTIVATE, TRUE, reinterpret_cast<LPARAM>(&tool));
     }
 };
