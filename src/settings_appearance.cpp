@@ -19,19 +19,20 @@ struct Palette {
     COLORREF keyBackground;
     COLORREF keyEdge;
     COLORREF link;
+    COLORREF focus;
+    COLORREF controlEdge;
 };
 
-constexpr Palette lightPalette{RGB(244, 247, 248), RGB(255, 255, 255), RGB(24, 39, 48),
-    RGB(78, 98, 108), RGB(219, 228, 232), RGB(225, 243, 240), RGB(245, 248, 249),
-    RGB(122, 174, 164), RGB(0, 103, 94)};
+constexpr Palette lightPalette{RGB(233, 241, 245), RGB(252, 254, 255), RGB(19, 40, 50),
+    RGB(71, 94, 105), RGB(192, 212, 222), RGB(213, 239, 231), RGB(240, 246, 249),
+    RGB(70, 120, 112), RGB(0, 94, 80), RGB(22, 93, 146), RGB(112, 132, 144)};
 // WINTERMUTE's Zebar palette. Use the raised panel for keys and the mint accent for active controls.
 constexpr Palette darkPalette{RGB(7, 13, 19), RGB(14, 25, 34), RGB(230, 241, 245),
     RGB(165, 186, 197), RGB(45, 70, 83), RGB(20, 49, 49), RGB(20, 38, 49),
-    RGB(49, 105, 91), RGB(102, 219, 178)};
+    RGB(49, 105, 91), RGB(102, 219, 178), RGB(103, 183, 255), RGB(45, 70, 83)};
 constexpr auto white = RGB(255, 255, 255);
 constexpr auto accent = RGB(0, 105, 95);
 constexpr auto activeDark = RGB(102, 219, 178);
-constexpr auto focusDark = RGB(103, 183, 255);
 constexpr auto accentPressed = RGB(0, 86, 78);
 
 void rounded(HDC dc, const RECT& rect, COLORREF fill, COLORREF outline, int diameter)
@@ -175,11 +176,10 @@ bool SettingsAppearance::paint_combo(HWND combo, HDC dc) const
     GetClientRect(combo, &area);
     const bool active = GetFocus() == combo || SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0);
     const auto& colors = darkTheme ? darkPalette : lightPalette;
-    const auto focus = darkTheme ? focusDark : colors.link;
     const auto previous = SaveDC(dc);
     if (!previous) return false;
     FillRect(dc, &area, card);
-    rounded(dc, area, colors.keyBackground, active ? focus : colors.border, scale(8));
+    rounded(dc, area, colors.keyBackground, active ? colors.focus : colors.controlEdge, scale(8));
     wchar_t text[256]{};
     GetWindowTextW(combo, text, ARRAYSIZE(text));
     SetTextColor(dc, IsWindowEnabled(combo) ? colors.ink : colors.muted);
@@ -188,7 +188,7 @@ bool SettingsAppearance::paint_combo(HWND combo, HDC dc) const
     RECT label{area.left + scale(9), area.top, area.right - scale(27), area.bottom};
     DrawTextW(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(dc, GetStockObject(DC_PEN));
-    SetDCPenColor(dc, active ? focus : colors.muted);
+    SetDCPenColor(dc, active ? colors.focus : colors.muted);
     const int x = area.right - scale(13);
     const int y = (area.top + area.bottom) / 2;
     const POINT chevron[]{{x - scale(4), y - scale(2)}, {x, y + scale(2)}, {x + scale(4), y - scale(2)}};
@@ -245,8 +245,8 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     }
     const auto fill = highContrast ? GetSysColor(systemHighlighted ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
         systemHighlighted ? colors.selection : colors.keyBackground;
-    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : focused && darkTheme ? focusDark :
-        selected || focused || pressed ? colors.link : custom || hot ? colors.keyEdge : colors.border;
+    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : focused ? colors.focus :
+        selected || pressed ? colors.link : custom || hot ? colors.keyEdge : colors.controlEdge;
     rounded(dc, face, fill, edge, scale(8));
 
     auto legend = face;
@@ -299,7 +299,7 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
         const RECT check{rect.left + scale(2), top, rect.left + scale(19), top + scale(17)};
         const bool checked = SendMessageW(button, BM_GETCHECK, 0, 0) == BST_CHECKED;
         rounded(dc, check, checked ? accent : hot ? colors.selection : colors.surface,
-                checked || focused ? colors.link : colors.muted, scale(6));
+                focused ? colors.focus : checked ? colors.link : colors.muted, scale(6));
         if (checked) {
             const auto pen = CreatePen(PS_SOLID, scale(2), white);
             if (pen) {
@@ -315,7 +315,7 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
         SetTextColor(dc, colors.ink);
     } else if (kind == SettingsButton::battery) {
         FillRect(dc, &rect, card);
-        rounded(dc, rect, colors.selection, pressed || hot || focused ? colors.link : colors.selection, scale(16));
+        rounded(dc, rect, colors.selection, focused ? colors.focus : pressed || hot ? colors.link : colors.selection, scale(16));
         text.left += scale(16);
         text.right -= scale(16);
         text.bottom -= scale(12);
@@ -330,15 +330,19 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
     } else if (kind == SettingsButton::navigation || kind == SettingsButton::selected_navigation) {
         const bool selected = kind == SettingsButton::selected_navigation;
         FillRect(dc, &rect, canvas);
-        if (selected || hot || pressed || focused) rounded(dc, rect, colors.selection, focused ? colors.link : colors.selection, scale(10));
-        text.left += scale(12);
+        if (selected || hot || pressed || focused) rounded(dc, rect, colors.selection, focused ? colors.focus : colors.selection, scale(10));
+        if (selected) {
+            const RECT marker{rect.left + scale(5), rect.top + scale(10), rect.left + scale(8), rect.bottom - scale(10)};
+            rounded(dc, marker, colors.link, colors.link, scale(3));
+        }
+        text.left += scale(14);
         SetTextColor(dc, selected ? colors.link : colors.ink);
     } else {
         const bool primary = kind == SettingsButton::primary;
         FillRect(dc, &rect, kind == SettingsButton::card_action ? card : canvas);
         const auto fill = primary ? darkTheme ? activeDark : (pressed || hot ? accentPressed : accent)
             : pressed || hot ? colors.selection : colors.surface;
-        rounded(dc, rect, fill, focused ? (darkTheme ? focusDark : colors.link) : primary ? fill : colors.border, scale(8));
+        rounded(dc, rect, fill, focused ? colors.focus : primary ? fill : colors.controlEdge, scale(8));
         SetTextColor(dc, primary ? (darkTheme ? darkPalette.background : white) : enabled ? colors.ink : colors.muted);
     }
     const UINT alignment = kind == SettingsButton::toggle || kind == SettingsButton::battery ||

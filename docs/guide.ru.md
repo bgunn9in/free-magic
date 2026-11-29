@@ -41,9 +41,15 @@ Free Magic настраивает Apple Magic Keyboard с цифровым бл�
 
 ## Настройки
 
-Доступны **English** и **Русский**. После смены языка Free Magic перезапускается. В списке **Оформление** есть светлая тема, тёмная палитра WINTERMUTE и системный режим. Палитра взята из оформления рабочего стола. [WINTERMUTE Desktop](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
+Доступны **English** и **Русский**. После смены языка Free Magic перезапускается. В списке **Оформление** выберите **Светлая**, **Тёмная** или **Как в Windows**. В обеих темах мятный цвет выделяет выбранный элемент, а синий показывает фокус при навигации с клавиатуры. [WINTERMUTE Desktop](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
 
 ![Настройки языка интерфейса и оформления](images/settings-ru.png)
+
+![Обзор в светлой теме с выделенным разделом и карточкой заряда](images/overview-light-ru.png)
+
+В области уведомлений Windows ищите маленькую мятную клавиатуру. Если её не видно, откройте список скрытых значков рядом с часами.
+
+![Значок приложения и значок трея размером 16 пикселей на светлом и тёмном фонах](images/icons.png)
 
 Кнопка **Раскладки Apple** проверяет наличие «Русская (Magic Utilities)» и открывает страницу загрузки. После установки добавьте раскладку в разделе **Язык и регион** Windows. Пункт **Имя клавиатуры** меняет имя в окне Free Magic. По Bluetooth его также можно записать в A1843. [Magic Keyboard Layouts](https://magicutilities.net/magic-keyboard/help/keyboard-layouts)
 

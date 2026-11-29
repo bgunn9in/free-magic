@@ -41,9 +41,15 @@ The switches under **F13–F19** enable the listed actions. Select **Apps for F1
 
 ## Settings
 
-Choose **English** or **Русский**. Free Magic restarts when you change the language. **Appearance** has a light theme, the dark WINTERMUTE palette and an option to follow Windows. The dark palette follows the desktop theme in [WINTERMUTE Desktop](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css).
+Choose **English** or **Русский**. Free Magic restarts when you change the language. Under **Appearance**, choose **Light**, **Dark** or **Match Windows**. Both themes use mint to mark a selection and blue to show keyboard focus. [WINTERMUTE Desktop](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
 
 ![Settings page with the language and appearance selectors](images/settings-en.png)
+
+![Overview in the light theme, with a mint selection in the sidebar and a battery card](images/overview-light-en.png)
+
+Look for the small mint keyboard in the Windows notification area. If it is hidden, open the overflow menu next to the clock.
+
+![Application icon and 16-pixel tray icon on light and dark backgrounds](images/icons.png)
 
 Use **Apple keyboard layouts** to check for Russian (Magic Utilities) or to open the official downloads. After installing a layout, add it under **Language & region** in Windows. **Keyboard name** changes what Free Magic shows. On Bluetooth you can also write the name to the A1843. [Magic Keyboard Layouts](https://magicutilities.net/magic-keyboard/help/keyboard-layouts)
 

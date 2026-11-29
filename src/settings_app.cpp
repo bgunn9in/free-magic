@@ -4,6 +4,7 @@
 #include <winioctl.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <commctrl.h>
 #include <wrl/client.h>
 #include <commdlg.h>
 #include <bluetoothapis.h>
@@ -1796,9 +1797,14 @@ struct WindowState {
         icon.uID = 1;
         icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         icon.uCallbackMessage = tray_message;
-        icon.hIcon = reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON));
+        HICON trayGlyph = nullptr;
+        LoadIconMetric(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_FREE_MAGIC_TRAY), LIM_SMALL, &trayGlyph);
+        icon.hIcon = trayGlyph ? trayGlyph : reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON));
         lstrcpynW(icon.szTip, L"Free Magic", ARRAYSIZE(icon.szTip));
         inTray = Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
+        if (trayGlyph) DestroyIcon(trayGlyph);
+        icon.hIcon = nullptr;
+        icon.uFlags = NIF_TIP;
     }
 
     bool tray_notice(const wchar_t* title, const wchar_t* message, DWORD flags) const {

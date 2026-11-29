@@ -524,3 +524,11 @@ The settings app now has Overview, Keys, Power and Settings pages. The dark them
 Both guides cover installation, the four app pages and recovery. Each includes four screenshots of the redesigned Win32 controls in the matching language. The captures ran on a separate Windows desktop with sample values and no device operations. Local guide links and all eight PNGs were checked. [English guide](guide.md) · [Russian guide](guide.ru.md)
 
 > Resume Free Magic from checkpoint 114. Try the WINTERMUTE build on the test stand, verify actual hover hints and saved assignments, then update the release if requested. Keep the physical A1843 Bluetooth pairing.
+
+### 115. Light WINTERMUTE theme and application and tray icons
+
+The light theme uses cool blue-gray surfaces, mint selection and blue keyboard focus. Measured contrast in the light palette was at least 5.64:1 for secondary text and 3.41:1 for control outlines. Free Magic now has a keyboard icon for the executable and a separate simplified resource for the notification area. The Windows loader read all nine application sizes and all seven tray sizes from both executables. The Explorer smoke test added the icon, updated its tooltip, removed it and added it again. [Notification area sizing](https://learn.microsoft.com/en-us/windows/win32/shell/notification-area)
+
+Debug and Release builds passed all six CTests each. The guides show the light theme in both languages and the 16-pixel tray icon on both backgrounds. The installed application and Bluetooth pairing were left in place. [English guide](guide.md) · [Russian guide](guide.ru.md)
+
+> Resume Free Magic from checkpoint 115. Try the WINTERMUTE build on the test stand. Verify theme switching, real hover hints, modifier persistence and the tray menu on light and dark Windows desktops at 100% and 150%. Preserve the working A1843 Bluetooth pair.

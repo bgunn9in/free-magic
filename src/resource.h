@@ -1,4 +1,5 @@
 #define IDI_FREE_MAGIC 1
+#define IDI_FREE_MAGIC_TRAY 2
 #define IDC_MOD_FIRST 310
 #define IDC_SWAP_ISO 320
 #define IDC_FN_ESC_PAUSE 321
