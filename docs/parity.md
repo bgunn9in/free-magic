@@ -383,6 +383,12 @@ The elevated USB guest rejected a loose Setup.ps1 and a loose FreeMagic.exe befo
 
 ### 93. Updated ZIP and Bluetooth pairing
 
-The lab ZIP now includes the UAC cancellation fix from d1d89fd. Both Windows CI configurations passed. Anonymous downloads matched the published hashes, and extracting to a directory with spaces yielded the same signed installer, certificate and current switcher scripts. The enrolled virtual Bluetooth A1843 completed the app's Pair A1843 again workflow. Windows confirmed the connection and Free Magic read 82% charge after Bluetooth HID returned. The success dialog and fixture trace are in `build/vm/audit-0122-bt`. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46262482853)
+The lab ZIP now includes the UAC cancellation fix from d1d89fd. Both Windows CI configurations passed. Anonymous downloads matched the published hashes, and extracting to a directory with spaces yielded the same signed installer, certificate and current switcher scripts. The enrolled virtual Bluetooth A1843 completed the Pair A1843 again workflow in the 0.1.0.21 baseline left running by the first latency probe. Windows confirmed the connection and Free Magic read 82% charge after Bluetooth HID returned. The success dialog and fixture trace are in `build/vm/audit-0122-bt`. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46262482853)
 
 > Resume Free Magic 0.1.0.22 from checkpoint 93. Verify the refreshed ZIP menu in QEMU and collect the Bluetooth decline and timeout results. Complete the remaining switcher modes. Keep the host A1843 pair.
+
+### 94. Switching resumed after restart
+
+The CMD launcher picked up DisableFreeMagic after sign-in and returned 0. Both filters were absent, the virtual keyboard stack was HIDUSB and usbccgp, the Free Magic control probe returned 1 as expected, and Windows received both edges of a virtual USB E keystroke. The refreshed anonymous ZIP also opened the switcher menu in the update guest. The 0.1.0.22 app hash was verified before the Bluetooth timeout replay. When the pairing prompt received no answer, Free Magic exited the operation and reported that Windows could not check the pairing. The late Windows confirmation failed and the app exposed the native pairing wizard again. Evidence is in the audit guests' serial, QMP and screen captures.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 94. Finish the virtual Bluetooth success and refusal cases with the verified 0.1.0.22 executable. Complete the live switch matrix and same-guest latency measurements. Preserve the host Bluetooth pairing.
