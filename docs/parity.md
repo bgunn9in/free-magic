@@ -368,3 +368,9 @@ The installed 0.1.0.21 app offered 0.1.0.22 through the public HTTPS lab feed. I
 The public HTTPS update installed 0.1.0.22 over 0.1.0.21 in QEMU. After restarting Windows, the executable and running filter matched the release SHA-256 values. The saved registry keyboard profile, display name, battery saver, update channel and storage selection were unchanged. Free Magic removed the update directory it had created and kept the older directory. QMP recorded one requested guest reset. The CPU log contains 25 reset records after the request, without a triple fault or watchdog action. Windows recorded event 1074 and no new events 41 or 6008. The lab feed remains on 0.1.0.22. Logs and the restart request are in `build/vm/audit-0122-public`.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 90. Complete the switcher matrix and publish the cancellation handling update after testing it through the CMD launcher. Finish the virtual Bluetooth pairing and latency checks. Preserve the physical Bluetooth pairing and keep Microsoft signing deferred.
+
+### 91. UAC cancellation through the CMD launcher
+
+The previous launcher left the driver running on UAC refusal, but Windows PowerShell hid the native cancellation code and printed a stack trace. The switcher now uses ProcessStartInfo with the Windows elevation verb and keeps the Win32 error code. In the Bluetooth guest, declining Disable Free Magic returned 1223 through the CMD launcher and displayed “Cancelled at UAC.” The Free Magic filter remained active. The guest screenshot is `build/vm/audit-0122-bt/uac-numeric-result.png`. The PowerShell 5.1 and 7 regressions passed.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 91. After Windows CI passes, refresh the public switcher ZIP and checksums, then recheck the anonymous files. Complete the USB switch matrix and test Windows Bluetooth repair on the virtual A1843.

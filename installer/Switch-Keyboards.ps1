@@ -568,13 +568,21 @@ if (!$Worker) {
         $PSCommandPath, $sid, $Action, $BundleDirectory
     if ($Lab) { $parameters += ' -Lab' }
     if ($VerbosePreference -eq 'Continue') { $parameters += ' -Verbose' }
+    $launch = [Diagnostics.ProcessStartInfo]::new($windowsPowerShell, $parameters)
+    $launch.UseShellExecute = $true
+    $launch.Verb = 'runas'
+    $launch.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
     try {
-        $result = Start-Process -FilePath $windowsPowerShell -ArgumentList $parameters -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        $process = [Diagnostics.Process]::Start($launch)
+        try {
+            $process.WaitForExit()
+            $result = $process.ExitCode
+        } finally { $process.Dispose() }
     } catch {
         if (Test-UacCancellation $_.Exception) { Write-Host 'Cancelled at UAC.'; exit 1223 }
         throw
     }
-    if ($result.ExitCode -eq 3010) {
+    if ($result -eq 3010) {
         Write-Host 'Windows requires a restart. Open this switcher again after signing in to continue.'
         if ((Read-Host 'Save your work, then restart now? [y/N]') -match '^(y|yes)$') {
             & (Join-Path $native 'shutdown.exe') /r /t 0
@@ -582,7 +590,7 @@ if (!$Worker) {
         }
         exit 3010
     }
-    if ($result.ExitCode) { Write-Host "Switch stopped. See $stateDirectory\switch.log"; exit $result.ExitCode }
+    if ($result) { Write-Host "Switch stopped. See $stateDirectory\switch.log"; exit $result }
     $plan = Get-Plan $Action
     if ($plan.On) {
         $app = $apps[$plan.On]
