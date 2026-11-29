@@ -430,3 +430,9 @@ A parallel run in the same CMake build tree exposed a shared report path. Debug 
 The refreshed release CMD helper enabled Free Magic, registered the sign-in entry and returned 0. After a new Windows sign-in, the guest probe found a FreeMagic.exe process launched with --startup, a running filter in the virtual A1843 USB stack, and the same user profile as before the .21 to .22 update. The guest returned FM_SIGNIN_EXIT=0. Evidence is in `build/vm/audit-0122-public/continued-serial.log` and `free-mode-cmd-accepted.png`.
 
 > Resume Free Magic from checkpoint 100. Complete the remaining switch modes from the vendor overlay, then finish Bluetooth S4 input and charge. Keep 0.1.0.22 available in the public lab channel.
+
+### 101. Vendor disable resumed and retained USB input
+
+After restarting the vendor guest, DisableMagicUtilities resumed and returned 0. Both filters were absent from the A1843 stack, the Free Magic sign-in entry was absent, and Windows received the press and release of the virtual E key through HidUsb. The next action staged the genuine Magic Keyboard package and returned a real 3010 with MagicUtilities saved as pending. The evidence is in `build/vm/audit-0122/continued-serial.log`.
+
+> Resume Free Magic from checkpoint 101. Finish the pending MagicUtilities activation after the guest restart, then verify Off and FreeMagic. Complete the Bluetooth S4 run once the guest has finished applying Windows updates.
