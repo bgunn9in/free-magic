@@ -1105,8 +1105,9 @@ struct BluetoothRepair {
         if (next == Stage::checking && repair) {
             selector = selector + L" AND " +
                 bt::BluetoothDevice::GetDeviceSelectorFromConnectionStatus(bt::BluetoothConnectionStatus::Connected);
-        } else if (next == Stage::finding) {
-            selector = selector + L" AND " + bt::BluetoothDevice::GetDeviceSelectorFromPairingState(false);
+        } else {
+            selector = selector + L" AND " +
+                bt::BluetoothDevice::GetDeviceSelectorFromPairingState(next != Stage::finding);
         }
         return de::DeviceInformation::FindAllAsync(selector, winrt::single_threaded_vector<winrt::hstring>(),
             de::DeviceInformationKind::AssociationEndpoint).as<wf::IAsyncInfo>();

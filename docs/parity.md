@@ -395,7 +395,7 @@ The CMD launcher picked up DisableFreeMagic after sign-in and returned 0. Both f
 
 ### 95. Bluetooth acceptance on the released executable
 
-The Bluetooth guest stopped the baseline process and launched the installed executable with the release SHA-256. The virtual keyboard paired again through Free Magic after Windows consent, returned its HID channels and reported 82% charge. Declining consent also returned control to the app. Both a decline and leaving the consent unanswered produced “Windows could not check the A1843 pairing” on this guest after the state lookup deadline. The native pairing wizard was available and recovered the virtual connection. The release passed the bounded-operation and recovery cases. A comparison of the Windows pairing lookups is in progress to determine whether the result can be reported more precisely. Captures are `repair-allow-outcome.png`, `repair-reject-outcome.png` and `bt-repair-timeout-recovery-live.png` in `build/vm/audit-0122-bt`.
+The Bluetooth guest stopped the baseline process and launched the installed executable with the release SHA-256. The virtual keyboard paired again through Free Magic after Windows consent, returned its HID channels and reported 82% charge. Declining consent also returned control to the app. Both a decline and leaving the consent unanswered produced “Windows could not check the A1843 pairing” on this guest after the state lookup deadline. The native pairing wizard was available and recovered the virtual connection. The release passed the bounded-operation and recovery cases. A comparison of the Windows pairing lookups is in progress to determine whether the result can be reported more precisely. Captures are `repair-allow-outcome.png`, `released-repair-reject-outcome.png` and `bt-repair-timeout-recovery-live.png` in `build/vm/audit-0122-bt`.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 95. Compare the broad and paired-only Windows lookups, then record the input latency and remaining switcher modes. Keep the host Bluetooth pair and leave the public update feed on the verified release unless the update itself fails.
 
@@ -406,3 +406,9 @@ The read-only QEMU replay ran the two original query functions from 8aec3a2 and 
 A separate Bluetooth query probe returned zero matching paired endpoints in 811 ms. The unrestricted query was still running at 25 seconds. The next build uses the paired-only selector when checking existing pairing state after a failure. [Microsoft Bluetooth selector reference](https://learn.microsoft.com/en-us/uwp/api/windows.devices.bluetooth.bluetoothdevice.getdeviceselectorfrompairingstate)
 
 > Resume Free Magic 0.1.0.22 from checkpoint 96. Run the new Bluetooth check against the virtual device, finish the clean install replay and the remaining vendor switch modes, and keep the published installer tied to its verified hash.
+
+### 97. Pairing refusal reports the actual Windows state
+
+The revised app checks paired endpoints by the same Bluetooth address after a refusal or timeout. In the Bluetooth guest, declining the native request now returned “The A1843 is unpaired. Add it through Bluetooth pairing.” The app had reported an inconclusive lookup with the released executable in the same scenario. The candidate SHA-256 starts with ea2dd3fa. The exact hash and pairing dialog are in `build/vm/audit-0122-bt`. This correction is in source for the next application build. The 0.1.0.22 installer on the lab feed still has the SHA-256 used in checkpoint 90.
+
+> Resume Free Magic from checkpoint 97. Verify the remaining switcher modes and the clean installation in the guests. Keep the verified 0.1.0.22 lab update available and carry the Windows pairing-state correction into the next versioned build.
