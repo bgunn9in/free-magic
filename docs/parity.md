@@ -448,3 +448,9 @@ After the real 3010 and restart, PnPUtil reported the signed Magic Keyboard pack
 If activation fails after changing the stack and neither filter was active, the switcher backs up and removes the failed target. The original failure is still reported. A rollback that requires a restart records removal of the failed target as the pending action. The regression covers immediate recovery, restart recovery and failure before activation. It passed in Windows PowerShell 5.1 and PowerShell 7. The previous filter is still the rollback target when it was active.
 
 > Resume Free Magic from checkpoint 103. Verify recovery, Off and reactivation in the virtual USB guest. Finish Bluetooth input and battery reporting after S4, then refresh the switcher ZIP if the live regression passes.
+
+### 104. Bluetooth input and battery returned after S4
+
+The Windows 11 Bluetooth guest ran hibernation on the published 0.1.0.22 app. QMP recorded SUSPEND_DISK, guest shutdown, one deliberate system reset and resume. Windows logged Kernel-Power events 42 and 107. After unlock, the existing virtual HID channel resumed. The full input probe returned FM_INPUT KEYS=1 BATTERY=82 and exit 0. The reset added 25 CPU reset records without a triple fault. The evidence is in build/vm/audit-0122-bt. S3 and S0 were unavailable in this guest.
+
+> Resume Free Magic from checkpoint 104. Verify the pending USB rollback after the restart, run Off and FreeMagic, then check and publish the updated switcher ZIP. Keep the public 0.1.0.22 installer and feed byte-for-byte unchanged.
