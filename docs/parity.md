@@ -476,3 +476,9 @@ In the USB guest, enabling FreeMagic after Off succeeded through profile exchang
 The isolated startup operation succeeded. The USB guest then exposed two residual staged setup files with the ReadOnly attribute, including the exact size of the .22 installer from the failed run. Copy-Item inherited the attribute from the virtual CD. Cleanup threw after successful profile exchange and startup setup, which sent the operation through rollback. A new regression reproduced the access error and showed that it also masked the original rejection of an unsigned bundle. The switcher now normalizes attributes of its private staging copy. The source installer and signer verification are preserved. The regression passed in Windows PowerShell 5.1 and PowerShell 7.
 
 > Resume Free Magic from checkpoint 107. Resume DisableFreeMagic after the guest restart, activate FreeMagic from the same read-only media and confirm that the new staging file disappears. Refresh the ZIP and verify its public download once the guest run passes.
+
+### 108. The final switcher passed on read-only media
+
+The Bluetooth guest enabled Free Magic from the final switcher files mounted on a read-only CD. It confirmed that the source installer was read-only, completed profile exchange, registered sign-in startup and exited 0. The profile was unchanged and no staged setup file remained. FM_BT_READONLY_STAGE_CLEANUP_OK is in the Bluetooth guest serial transcript. Both Windows CI jobs passed on b713ebe.
+
+> Resume Free Magic from checkpoint 108. Fetch the final public ZIP anonymously and open its CMD menu. Confirm the USB reactivation and profile, record the remaining vendor limitation and check the final Actions run.
