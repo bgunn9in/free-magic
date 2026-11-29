@@ -336,6 +336,7 @@ function Get-BundleSetup {
     $previousTrust = @(Get-ChildItem -LiteralPath $stateDirectory -File -Filter 'lab-*.txt' | ForEach-Object FullName)
     try {
         Copy-Item -LiteralPath $source -Destination $setup
+        [IO.File]::SetAttributes($setup, [IO.FileAttributes]::Normal)
         $lock = [IO.File]::Open($setup, 'Open', 'Read', 'Read')
         $signature = Get-AuthenticodeSignature -LiteralPath $setup
         if ($signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) { throw 'Unexpected installer publisher.' }

@@ -194,6 +194,24 @@ try {
         catch { if ($_.Exception.Message -notmatch 'Loose setup and application files are rejected') { throw } }
         Remove-Item -LiteralPath $path
     }
+
+    function Assert-TestSigning {}
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $publisher = (Get-AuthenticodeSignature -LiteralPath $powershell).SignerCertificate
+    $certificate = Join-Path $BundleDirectory 'FreeMagic-Test.cer'
+    [IO.File]::WriteAllBytes($certificate, $publisher.RawData)
+    $labPublisher = (Get-FileHash -LiteralPath $certificate).Hash
+    $readOnlyInstaller = Join-Path $BundleDirectory 'FreeMagicSetup.exe'
+    Set-Content -LiteralPath $readOnlyInstaller 'invalid installer on read-only media'
+    [IO.File]::SetAttributes($readOnlyInstaller, [IO.FileAttributes]::ReadOnly)
+    try {
+        try { Get-BundleSetup; throw 'accepted an unsigned installer' }
+        catch { Assert-Equal $_.Exception.Message 'Unexpected installer publisher.' }
+        Assert-Equal @(Get-ChildItem -LiteralPath $stateDirectory -Filter 'setup-*.exe').Count 0
+    } finally {
+        [IO.File]::SetAttributes($readOnlyInstaller, [IO.FileAttributes]::Normal)
+        Get-ChildItem -LiteralPath $stateDirectory -File -Filter 'setup-*.exe' | ForEach-Object { $_.IsReadOnly = $false }
+    }
 } finally {
     Get-ChildItem -LiteralPath $stateDirectory -File -Recurse | Remove-Item
     Get-ChildItem -LiteralPath $stateDirectory -Directory -Recurse |

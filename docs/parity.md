@@ -470,3 +470,9 @@ The updated ZIP and SHA-256 list are on the 0.1.0.22 prerelease. Anonymous downl
 In the USB guest, enabling FreeMagic after Off succeeded through profile exchange. The following startup operation failed with an access error. The new rollback removed the filter and saved DisableFreeMagic for the next boot. Free Magic had previously started at sign-in in the independent public-update guest at checkpoint 100. The USB transcript contains the additional failure.
 
 > Resume Free Magic from checkpoint 106. Identify the exact failing startup operation in the USB guest. Fix and test it if it is in the switcher, then rerun FreeMagic from Off and publish the resulting ZIP. Keep the signed installer, public update feed and host Bluetooth pairing.
+
+### 107. Read-only installer media caused staging cleanup to fail
+
+The isolated startup operation succeeded. The USB guest then exposed two residual staged setup files with the ReadOnly attribute, including the exact size of the .22 installer from the failed run. Copy-Item inherited the attribute from the virtual CD. Cleanup threw after successful profile exchange and startup setup, which sent the operation through rollback. A new regression reproduced the access error and showed that it also masked the original rejection of an unsigned bundle. The switcher now normalizes attributes of its private staging copy. The source installer and signer verification are preserved. The regression passed in Windows PowerShell 5.1 and PowerShell 7.
+
+> Resume Free Magic from checkpoint 107. Resume DisableFreeMagic after the guest restart, activate FreeMagic from the same read-only media and confirm that the new staging file disappears. Refresh the ZIP and verify its public download once the guest run passes.
