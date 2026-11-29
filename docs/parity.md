@@ -362,3 +362,9 @@ The anonymous ZIP download opened the CMD menu inside QEMU from a folder with sp
 The installed 0.1.0.21 app offered 0.1.0.22 through the public HTTPS lab feed. Its new temporary directory contained the Owner marker. Windows validated Authenticode against Free Magic Local Test and the downloaded SHA-256 matched the release. The saved baseline contains the registry profile, battery saver, update channel and previous temporary directory. The installer offered the expected publisher in UAC. Installation, restart and cleanup still need guest verification. Evidence is in `build/vm/audit-0122-public/qemu-desktop-serial.log`.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 89. Check the guest installer result and investigate any failure. Verify the running driver, profile and cleanup after a recorded guest restart. Finish the switcher matrix and Bluetooth pairing checks in the isolated overlays.
+
+### 90. Public update passed after restart
+
+The public HTTPS update installed 0.1.0.22 over 0.1.0.21 in QEMU. After restarting Windows, the executable and running filter matched the release SHA-256 values. The saved registry keyboard profile, display name, battery saver, update channel and storage selection were unchanged. Free Magic removed the update directory it had created and kept the older directory. QMP recorded one requested guest reset. The CPU log contains 25 reset records after the request, without a triple fault or watchdog action. Windows recorded event 1074 and no new events 41 or 6008. The lab feed remains on 0.1.0.22. Logs and the restart request are in `build/vm/audit-0122-public`.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 90. Complete the switcher matrix and publish the cancellation handling update after testing it through the CMD launcher. Finish the virtual Bluetooth pairing and latency checks. Preserve the physical Bluetooth pairing and keep Microsoft signing deferred.
