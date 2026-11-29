@@ -460,3 +460,13 @@ The Windows 11 Bluetooth guest ran hibernation on the published 0.1.0.22 app. QM
 The revised switcher repeated the Magic Utilities activation failure in the same USB guest. It removed the failed package and returned 3010 with DisableMagicUtilities as the pending action. QMP recorded the requested guest reset. After sign-in, the pending action returned 0, both filters and sign-in entries were absent, and the native HidUsb stack delivered both an E key press and release. The run used the genuine vendor package and the existing synthetic USB A1843.
 
 > Resume Free Magic from checkpoint 105. Publish the corrected switcher ZIP, fetch it anonymously and open the menu from a folder with spaces. Record the final Off and FreeMagic results and check GitHub Actions.
+
+### 106. Off passed, the public ZIP opened and reactivation exposed an access error
+
+Off returned 0 after the native-input rollback. Both filter services, the vendor background service and the Free Magic sign-in entry were inactive. HidUsb delivered the test key press and release. Windows logged event 1074 for the requested restart, and QEMU added 25 CPU reset records without a triple fault.
+
+The updated ZIP and SHA-256 list are on the 0.1.0.22 prerelease. Anonymous downloads matched the published hashes for all three payloads. The ZIP SHA-256 is b467adb33a3c1a2a9a90663f9d2c6157eba0f471a3b2562a0c9b75a83eb2beed. In the Bluetooth guest the downloaded ZIP extracted into a path with spaces, and the CMD opened all five menu actions. The signed installer still matches the public update test, and the lab feed still serves 0.1.0.22.
+
+In the USB guest, enabling FreeMagic after Off succeeded through profile exchange. The following startup operation failed with an access error. The new rollback removed the filter and saved DisableFreeMagic for the next boot. Free Magic had previously started at sign-in in the independent public-update guest at checkpoint 100. The USB transcript contains the additional failure.
+
+> Resume Free Magic from checkpoint 106. Identify the exact failing startup operation in the USB guest. Fix and test it if it is in the switcher, then rerun FreeMagic from Off and publish the resulting ZIP. Keep the signed installer, public update feed and host Bluetooth pairing.
