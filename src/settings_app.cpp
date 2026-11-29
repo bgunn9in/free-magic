@@ -17,6 +17,7 @@
 #include "command_line.h"
 #include "resource.h"
 #include "settings_appearance.h"
+#include "settings_hints.h"
 #include "settings_store.h"
 #include "settings_text.h"
 #include "update_check.h"
@@ -125,13 +126,13 @@ struct ModifierTile {
 };
 
 constexpr std::array<ModifierTile, modifiableKeyCount> modifier_tiles{{
-    {572, 451, 52, L"Ctrl"}, {572, 377, 146, L"Левый Shift"},
-    {628, 451, 52, L"Option"}, {684, 451, 52, L"⌘ Cmd"},
-    {934, 451, 52, L"Ctrl"}, {840, 377, 146, L"Правый Shift"},
-    {878, 451, 52, L"Option"}, {822, 451, 52, L"⌘ Cmd"},
-    {572, 304, 108, L"Caps Lock"}, {903, 304, 83, L"Fn"},
+    {358, 158, 74, L"Ctrl"}, {278, 158, 74, L"Shift"},
+    {438, 158, 74, L"Option"}, {518, 158, 74, L"⌘ Cmd"},
+    {930, 158, 74, L"Ctrl"}, {690, 158, 74, L"Shift"},
+    {850, 158, 74, L"Option"}, {770, 158, 74, L"⌘ Cmd"},
+    {198, 158, 74, L"Caps Lock"}, {610, 158, 74, L"Fn"},
 }};
-constexpr std::array<std::size_t, modifiableKeyCount> modifier_tab_order{8, 9, 1, 5, 0, 2, 3, 7, 6, 4};
+constexpr std::array<std::size_t, modifiableKeyCount> modifier_tab_order{8, 1, 0, 2, 3, 9, 5, 7, 6, 4};
 constexpr std::array battery_labels = {L"Критический заряд A1843", L"Низкий заряд A1843", L"A1843 заряжена"};
 constexpr ULONGLONG batteryReminderDelay = 15ULL * 60 * 10'000'000;
 constexpr std::array launch_values = {L"AppF16", L"AppF17", L"AppF18", L"AppF19"};
@@ -200,8 +201,46 @@ enum ControlId : int { save_id = IDOK, defaults_id = 100, fn_lock_id, eject_id, 
                        refresh_battery_id = first_suspend_id + static_cast<int>(suspend_labels.size()), repair_pairing_id,
                        settings_menu_id, registry_storage_id, ini_storage_id, reset_preferences_id, update_settings_id,
                        check_update_id, start_minimized_id, splash_id, advanced_config_id, first_theme_id,
-                       first_language_id = first_theme_id + static_cast<int>(theme_labels.size()), web_update_id = 298 };
+                       first_language_id = first_theme_id + static_cast<int>(theme_labels.size()), web_update_id = 298,
+                       nav_overview_id = 500, nav_keys_id, nav_power_id, nav_preferences_id, overview_edit_id,
+                       modifier_assignment_id, language_picker_id, theme_picker_id, battery_power_id, power_menu_id };
+constexpr std::array page_labels{L"Обзор", L"Клавиши", L"Питание", L"Настройки"};
 static_assert(first_language_id + settingsLocales.size() <= web_update_id);
+
+#include "settings_hint_text.inc"
+
+HWND attach_settings_hints(HWND window)
+{
+    const auto tips = createSettingsTips(window);
+    for (auto child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        addSettingsTip(tips, child, setting_hint(GetDlgCtrlID(child)));
+    }
+    addSettingsChoiceTips(GetDlgItem(window, eject_id), ejectHints);
+    addSettingsChoiceTips(GetDlgItem(window, clear_id), clearHints);
+    addSettingsChoiceTips(GetDlgItem(window, modifier_assignment_id), assignmentHints);
+    addSettingsChoiceTips(GetDlgItem(window, theme_picker_id), themeHints);
+    addSettingsChoiceTips(GetDlgItem(window, language_picker_id), languageHints);
+    addSettingsChoiceTips(GetDlgItem(window, IDC_UPDATE_CHANNEL), updateChannelHints);
+    addSettingsChoiceTips(GetDlgItem(window, IDC_UPDATE_SCHEDULE), updateScheduleHints);
+    addDisabledSettingsTips(window, setting_hint);
+    return tips;
+}
+
+BOOL append_setting(HMENU menu, UINT flags, UINT_PTR id, const wchar_t* label)
+{
+    if (flags & MF_SEPARATOR) return AppendMenuW(menu, flags, id, label);
+    auto hint = setting_hint(id);
+    if (flags & MF_POPUP) {
+        const std::wstring_view name(label);
+        if (name == tr(L"Энергосбережение A1843")) hint = setting_hint(power_menu_id);
+        else if (name == tr(L"Оформление")) hint = setting_hint(theme_picker_id);
+        else if (name == tr(L"Язык интерфейса")) hint = setting_hint(language_picker_id);
+        else if (name == tr(L"Восстановление A1843")) hint = {L"Открывает команды восстановления соединения и драйвера.", L"Opens connection and driver recovery commands."};
+        else if (name == tr(L"Анимация рабочих столов")) hint = {L"Управляет переходом между виртуальными рабочими столами.", L"Controls the transition between virtual desktops."};
+        else if (name == tr(L"Хранение настроек")) hint = {L"Выбирает, где хранить профиль и параметры Free Magic.", L"Chooses where Free Magic stores the profile and preferences."};
+    }
+    return appendSettingsMenuItem(menu, flags, id, label, hint);
+}
 
 constexpr const wchar_t* keypad_hint(Transport transport, ClearMode clear, bool numLock, bool mouseKeys)
 {
@@ -340,6 +379,7 @@ INT_PTR CALLBACK layouts_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM)
     constexpr UINT_PTR layoutTimer = 1;
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         SetTimer(dialog, layoutTimer, 500, nullptr);
     }
     const bool timer = message == WM_TIMER && wp == layoutTimer;
@@ -390,6 +430,7 @@ INT_PTR CALLBACK battery_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
 {
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         SetWindowLongPtrW(dialog, DWLP_USER, lp);
         const auto& prefs = *reinterpret_cast<const BatteryPreferences*>(lp);
         CheckDlgButton(dialog, IDC_BATTERY_ENABLED, prefs.enabled);
@@ -451,6 +492,7 @@ INT_PTR CALLBACK battery_alert_dialog(HWND dialog, UINT message, WPARAM wp, LPAR
 {
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         const auto& alert = *reinterpret_cast<const BatteryDialogText*>(lp);
         SetWindowTextW(dialog, alert.title);
         SetDlgItemTextW(dialog, IDC_BATTERY_LEVEL, alert.level);
@@ -590,6 +632,7 @@ INT_PTR CALLBACK name_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
 {
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         const auto& edit = *reinterpret_cast<const NameEdit*>(lp);
         SetWindowLongPtrW(dialog, DWLP_USER, lp);
         SendDlgItemMessageW(dialog, IDC_DEVICE_NAME, EM_SETLIMITTEXT, device_name_limit, 0);
@@ -640,6 +683,7 @@ INT_PTR CALLBACK launch_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
 {
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         SetWindowLongPtrW(dialog, DWLP_USER, lp);
         const auto& paths = *reinterpret_cast<const LaunchPaths*>(lp);
         for (int i = 0; i < static_cast<int>(paths.size()); ++i) {
@@ -659,9 +703,11 @@ INT_PTR CALLBACK launch_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
             if (menu) DestroyMenu(menu);
             return TRUE;
         }
-        AppendMenuW(menu, MF_STRING, 1, tr(L"Файл или ярлык…"));
-        AppendMenuW(menu, MF_STRING, 2, tr(L"Установленное приложение Windows…"));
-        const auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, button.left, button.bottom, 0, dialog, nullptr);
+        appendSettingsMenuItem(menu, MF_STRING, 1, tr(L"Файл или ярлык…"),
+            {L"Открывает окно выбора файла или ярлыка.", L"Opens a file or shortcut picker."});
+        appendSettingsMenuItem(menu, MF_STRING, 2, tr(L"Установленное приложение Windows…"),
+            {L"Открывает список установленных приложений Windows.", L"Opens the list of installed Windows apps."});
+        const auto choice = trackSettingsMenu(menu, TPM_RETURNCMD, button.left, button.bottom, dialog);
         DestroyMenu(menu);
         const int field = IDC_LAUNCH_PATH + id - IDC_LAUNCH_BROWSE;
         if (choice == 2) {
@@ -722,6 +768,7 @@ INT_PTR CALLBACK updates_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
 {
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
+        attach_settings_hints(dialog);
         const auto& options = *reinterpret_cast<const UpdateOptions*>(lp);
         SetWindowLongPtrW(dialog, DWLP_USER, lp);
         SendDlgItemMessageW(dialog, IDC_UPDATE_FEED, EM_SETLIMITTEXT, 2048, 0);
@@ -1278,9 +1325,31 @@ struct BluetoothResult {
     unsigned long long address = 0;
 };
 
+LRESULT CALLBACK themed_combo_proc(HWND combo, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data)
+{
+    const auto& look = *reinterpret_cast<const SettingsAppearance*>(data);
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(combo, themed_combo_proc, id);
+    if (look.system_colors()) return DefSubclassProc(combo, message, wp, lp);
+    if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_PAINT) {
+        PAINTSTRUCT paint{};
+        const auto dc = BeginPaint(combo, &paint);
+        look.paint_combo(combo, dc);
+        EndPaint(combo, &paint);
+        return 0;
+    }
+    if (message == WM_PRINTCLIENT || (message == WM_PRINT && (lp & PRF_CLIENT))) {
+        if (look.paint_combo(combo, reinterpret_cast<HDC>(wp))) return 0;
+    }
+    const auto result = DefSubclassProc(combo, message, wp, lp);
+    if (message == CB_SETCURSEL || message == WM_SETFOCUS || message == WM_KILLFOCUS ||
+        message == WM_ENABLE || message == CB_SHOWDROPDOWN) InvalidateRect(combo, nullptr, FALSE);
+    return result;
+}
+
 struct WindowState {
     SettingsAppearance appearance;
-    SettingsTheme theme = SettingsTheme::system;
+    SettingsTheme theme = SettingsTheme::dark;
     ApplicationUpdates updates;
     HWND fn_lock = nullptr;
     HWND eject = nullptr;
@@ -1299,6 +1368,18 @@ struct WindowState {
     HWND keypadStatus = nullptr;
     HWND layouts_button = nullptr;
     HWND modifierPresetButton = nullptr;
+    HWND modifierAssignment = nullptr;
+    HWND modifierSelection = nullptr;
+    HWND overviewPreset = nullptr;
+    HWND overviewFn = nullptr;
+    HWND overviewSleep = nullptr;
+    HWND powerReading = nullptr;
+    HWND themePicker = nullptr;
+    HWND languagePicker = nullptr;
+    HWND hints = nullptr;
+    std::size_t selectedModifier = 8;
+    SettingsPage page = SettingsPage::overview;
+    SettingsPage controlPage = SettingsPage::shared;
     Profile current;
     Profile advanced;
     LaunchPaths launchPaths;
@@ -1344,7 +1425,7 @@ struct WindowState {
     std::wstring batteryText;
     unsigned batteryPercent = unknownBattery;
     const wchar_t* keypadText = L"";
-    struct ControlBounds { HWND window; int x, y, width, height; };
+    struct ControlBounds { HWND window; int x, y, width, height; SettingsPage page; };
     std::vector<ControlBounds> controlBounds;
 
     int scale(int pixels) const { return appearance.scale(pixels); }
@@ -1356,7 +1437,7 @@ struct WindowState {
                                      reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                                      GetModuleHandleW(nullptr), nullptr);
         if (child) {
-            controlBounds.push_back({child, x, y, width, height});
+            controlBounds.push_back({child, x, y, width, height, controlPage});
             SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(appearance.body), FALSE);
         }
         return child;
@@ -1368,7 +1449,7 @@ struct WindowState {
                      x, y + 4, labelWidth, 22)) {
             return nullptr;
         }
-        HWND list = control(parent, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP,
+        HWND list = control(parent, L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP,
                             id, x + labelWidth + 2, y, width, 165);
         if (!list) {
             return nullptr;
@@ -1379,13 +1460,33 @@ struct WindowState {
                 return nullptr;
             }
         }
+        SendMessageW(list, CB_SETITEMHEIGHT, 0, scale(24));
+        SendMessageW(list, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), scale(24));
+        SetWindowSubclass(list, themed_combo_proc, 1, reinterpret_cast<DWORD_PTR>(&appearance));
         return list;
+    }
+
+    void show_page(HWND window, SettingsPage next) {
+        if (hints) SendMessageW(hints, TTM_POP, 0, 0);
+        page = next;
+        for (const auto& item : controlBounds) {
+            const bool visible = item.page == SettingsPage::shared || item.page == page;
+            const bool hasVisibleStyle = (GetWindowLongPtrW(item.window, GWL_STYLE) & WS_VISIBLE) != 0;
+            if (hasVisibleStyle != visible) ShowWindow(item.window, visible ? SW_SHOWNA : SW_HIDE);
+        }
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
 
     bool scale_controls(HWND window, UINT dpi) {
         if (appearance.dpi == dpi) return true;
         if (!appearance.set_dpi(window, dpi)) return false;
+        if (hints) SendMessageW(hints, TTM_SETMAXTIPWIDTH, 0, scale(360));
         for (const auto& control : controlBounds) {
+            if ((GetWindowLongPtrW(control.window, GWL_STYLE) & (CBS_OWNERDRAWFIXED | CBS_HASSTRINGS)) ==
+                (CBS_OWNERDRAWFIXED | CBS_HASSTRINGS)) {
+                SendMessageW(control.window, CB_SETITEMHEIGHT, 0, scale(24));
+                SendMessageW(control.window, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), scale(24));
+            }
             SetWindowPos(control.window, nullptr, scale(control.x), scale(control.y),
                          scale(control.width), scale(control.height), SWP_NOACTIVATE | SWP_NOZORDER);
         }
@@ -1417,33 +1518,26 @@ struct WindowState {
             SetWindowTextW(modifiers[index], name.c_str());
             InvalidateRect(modifiers[index], nullptr, FALSE);
         }
+        const auto role = static_cast<unsigned>(advanced.settings.modifier_for(modifiableKeys[selectedModifier]));
+        const auto label = std::wstring(tr(modifier_keys[selectedModifier])) + L" → " + tr(modifier_labels[role + 1]);
+        SetWindowTextW(modifierSelection, label.c_str());
+        const auto override = advanced.overrides[selectedModifier];
+        SendMessageW(modifierAssignment, CB_SETCURSEL, override == inheritPreset ? 0U : override + 1U, 0);
     }
 
-    void choose_modifier(HWND window, std::size_t index) {
-        RECT anchor{};
-        if (!GetWindowRect(modifiers[index], &anchor)) return;
-        const auto menu = CreatePopupMenu();
-        if (!menu) return;
-        auto inherited = advanced;
-        inherited.overrides[index] = inheritPreset;
-        inherited.apply_modifiers();
-        const auto inheritedRole = static_cast<unsigned>(inherited.settings.modifier_for(modifiableKeys[index]));
-        const auto inheritLabel = std::wstring(tr(L"По профилю · ")) + tr(modifier_labels[inheritedRole + 1]);
-        const auto selected = advanced.overrides[index];
-        const auto active = selected == inheritPreset ? 0U : static_cast<unsigned>(selected) + 1;
-        for (unsigned i = 0; i < modifier_labels.size(); ++i) {
-            const auto caption = i == 0 ? inheritLabel.c_str() : tr(modifier_labels[i]);
-            AppendMenuW(menu, MF_STRING | (i == active ? MF_CHECKED : 0), i + 1, caption);
-            if (i == 1) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        }
-        const auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                                          anchor.left, anchor.bottom, 0, window, nullptr);
-        DestroyMenu(menu);
-        if (choice <= 0 || static_cast<std::size_t>(choice) > modifier_labels.size() ||
-            static_cast<unsigned>(choice - 1) == active) return;
-        advanced.overrides[index] = choice == 1 ? inheritPreset : static_cast<unsigned char>(choice - 2);
+    void select_modifier(std::size_t index) {
+        selectedModifier = index;
         show_modifiers();
-        SetWindowTextW(status, tr(L"Есть несохранённые изменения."));
+    }
+
+    void update_overview() const {
+        std::wstring preset = tr(preset_labels[static_cast<unsigned>(current.preset)]);
+        if (std::ranges::any_of(current.overrides, [](auto role) { return role != inheritPreset; })) {
+            preset += tr(L" · свои назначения");
+        }
+        SetWindowTextW(overviewPreset, preset.c_str());
+        SetWindowTextW(overviewFn, tr(current.settings.fn_lock ? L"Мультимедиа без Fn" : L"Мультимедиа с Fn"));
+        SetWindowTextW(overviewSleep, tr(current.settings.fn_space_sleeps ? L"Сон Windows" : L"Отключена"));
     }
 
     void show_launch_targets() const {
@@ -1476,6 +1570,7 @@ struct WindowState {
         for (std::size_t index = 0; index < extended.size(); ++index) {
             SendMessageW(extended[index], BM_SETCHECK, (profile.extendedActions >> index) & 1U, 0);
         }
+        update_overview();
     }
 
     void load() {
@@ -1543,6 +1638,7 @@ struct WindowState {
             return false;
         }
         current = profile;
+        update_overview();
         SetWindowTextW(status, tr(L"Профиль сохранён."));
         return true;
     }
@@ -1588,19 +1684,28 @@ struct WindowState {
             return;
         }
         const auto checked = [](HWND checkbox) { return SendMessageW(checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED; };
+        constexpr SettingsHint presets[]{
+            {L"Использует стандартные назначения клавиш Apple в Windows.", L"Uses the standard Apple key assignments in Windows."},
+            {L"Меняет роли Option и Command, чтобы Alt был рядом с пробелом.", L"Swaps Option and Command so Alt is next to Space."},
+            {L"Назначает Ctrl на Command, чтобы сочетания Ctrl нажимались в позиции Command.", L"Maps Command to Ctrl so you can use Ctrl shortcuts from the Command position."},
+        };
         for (const unsigned i : {1U, 2U, 0U}) {
-            AppendMenuW(menu, MF_STRING | (static_cast<unsigned>(advanced.preset) == i ? MF_CHECKED : 0),
-                        i + 1, preset_labels[i]);
+            appendSettingsMenuItem(menu, MF_STRING | (static_cast<unsigned>(advanced.preset) == i ? MF_CHECKED : 0),
+                i + 1, preset_labels[i], presets[i]);
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, 4, tr(L"Поменять роли Ctrl и Windows"));
-        AppendMenuW(menu, MF_STRING, 5, tr(L"Поменять роли Alt и Windows"));
+        appendSettingsMenuItem(menu, MF_STRING, 4, tr(L"Поменять роли Ctrl и Windows"),
+            {L"Меняет местами все назначения Ctrl и Windows.", L"Swaps all Ctrl and Windows assignments."});
+        appendSettingsMenuItem(menu, MF_STRING, 5, tr(L"Поменять роли Alt и Windows"),
+            {L"Меняет местами все назначения Alt и Windows.", L"Swaps all Alt and Windows assignments."});
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING | (checked(fn_space) ? MF_CHECKED : 0), 6, tr(L"Сон по Fn + пробел"));
-        AppendMenuW(menu, MF_STRING | (checked(keypad_equal) ? MF_CHECKED : 0), 7, tr(L"Исправить = на цифровом блоке"));
-        AppendMenuW(menu, MF_STRING, 8, tr(L"Документация модификаторов…"));
-        const auto selection = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, anchor.left, anchor.bottom,
-                                             0, window, nullptr);
+        appendSettingsMenuItem(menu, MF_STRING | (checked(fn_space) ? MF_CHECKED : 0), 6,
+            tr(L"Сон по Fn + пробел"), setting_hint(fn_space_id));
+        appendSettingsMenuItem(menu, MF_STRING | (checked(keypad_equal) ? MF_CHECKED : 0), 7,
+            tr(L"Исправить = на цифровом блоке"), setting_hint(keypad_equal_id));
+        appendSettingsMenuItem(menu, MF_STRING, 8, tr(L"Документация модификаторов…"),
+            {L"Открывает справку о пресетах и назначениях модификаторов.", L"Opens the reference for modifier presets and assignments."});
+        const auto selection = trackSettingsMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, anchor.left, anchor.bottom, window);
         DestroyMenu(menu);
         if (!selection) return;
         if (selection == 8) {
@@ -2008,8 +2113,11 @@ struct WindowState {
             batteryPercent = battery;
             batteryText = charge;
             SetWindowTextW(batteryButton, charge.c_str());
+            SetWindowTextW(powerReading, charge.c_str());
             InvalidateRect(batteryButton, nullptr, FALSE);
         }
+        EnableWindow(GetDlgItem(window, battery_power_id), transport != Transport::unknown);
+        EnableWindow(GetDlgItem(window, suspend_keyboard_id), filter.canControlBluetooth() && !bluetooth_busy());
         if (text != connectionText) {
             connectionText = text;
             SetWindowTextW(connection, text.c_str());
@@ -2042,75 +2150,102 @@ struct WindowState {
             savedTheme < theme_labels.size()) theme = static_cast<SettingsTheme>(savedTheme);
         if (!appearance.set_dpi(window, appearance.dpi)) return false;
         appearance.apply_theme(window, theme);
-        const auto label = [&](const wchar_t* text, SettingsLabel role, int x, int y, int w, int h, HFONT font = nullptr) {
-            const auto child = control(window, L"STATIC", text, SS_NOPREFIX, static_cast<int>(role), x, y, w, h);
+        bool ok = true;
+        const auto label = [&](const wchar_t* text, int x, int y, int w, int h, HFONT font = nullptr,
+                               SettingsLabel role = SettingsLabel::card, DWORD style = SS_NOPREFIX) {
+            const auto child = control(window, L"STATIC", tr(text), style, static_cast<int>(role), x, y, w, h);
             if (child && font) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
+            ok &= child != nullptr;
             return child;
         };
-        if (!label(L"Free Magic", SettingsLabel::canvas, 89, 16, 330, 42, appearance.title) ||
-            !label(tr(L"Magic Keyboard с цифровым блоком · A1843"), SettingsLabel::muted, 90, 59, 460, 23) ||
-            !label(tr(L"Подключение"), SettingsLabel::device, 48, 109, 420, 22) ||
-            !label(tr(L"Клавиши и действия"), SettingsLabel::card, 48, 232, 300, 28, appearance.heading) ||
-            !label(L"F13–F19", SettingsLabel::card, 48, 457, 230, 28, appearance.heading) ||
-            !label(tr(L"Модификаторы"), SettingsLabel::card, 572, 232, 235, 27, appearance.heading) ||
-            !label(tr(L"Нажмите клавишу на схеме, чтобы изменить назначение."), SettingsLabel::muted_card, 572, 271, 413, 24) ||
-            !label(tr(L"Цветом выделены индивидуальные назначения."), SettingsLabel::notice, 572, 530, 413, 23)) {
-            return false;
+        const auto button = [&](const wchar_t* text, int id, int x, int y, int w, int h = 36, DWORD style = 0) {
+            const auto child = control(window, L"BUTTON", tr(text), WS_TABSTOP | style, id, x, y, w, h);
+            ok &= child != nullptr;
+            return child;
+        };
+
+        label(L"Free Magic", 60, 14, 310, 44, appearance.title, SettingsLabel::canvas);
+        for (int i = 0; i < static_cast<int>(page_labels.size()); ++i) {
+            button(page_labels[i], nav_overview_id + i, 13, 89 + i * 47, 150, 39);
         }
-        layouts_button = control(window, L"BUTTON", tr(L"Раскладки Apple…"), WS_TABSTOP,
-                                 layouts_id, 656, 29, 214, 38);
-        const auto settings_menu = control(window, L"BUTTON", tr(L"Настройки…"), WS_TABSTOP,
-                                           settings_menu_id, 882, 29, 124, 38);
-        connection = control(window, L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS,
-                             static_cast<int>(SettingsLabel::connection), 48, 136, 479, 26);
-        if (connection) SendMessageW(connection, WM_SETFONT, reinterpret_cast<WPARAM>(appearance.heading), FALSE);
-        filterStatus = label(L"", SettingsLabel::device, 48, 166, 479, 24);
-        batteryButton = control(window, L"BUTTON", tr(L"Заряд —"), WS_TABSTOP | WS_DISABLED,
-                                refresh_battery_id, 742, 105, 243, 74);
-        fn_lock = control(window, L"BUTTON", tr(L"Мультимедиа без Fn (Fn Lock)"),
-                          BS_AUTOCHECKBOX | WS_TABSTOP, fn_lock_id, 48, 266, 463, 27);
-        fn_esc_pause = control(window, L"BUTTON", tr(L"Fn + Esc вызывает Pause"),
-                               BS_AUTOCHECKBOX | WS_TABSTOP, IDC_FN_ESC_PAUSE, 48, 300, 229, 28);
-        fn_emoji = control(window, L"BUTTON", tr(L"Fn открывает эмодзи"), BS_AUTOCHECKBOX | WS_TABSTOP,
-                           IDC_FN_EMOJI, 282, 300, 230, 28);
-        eject = combo(window, L"Eject", eject_id, 48, 343, 48, 182, eject_labels);
-        clear = combo(window, L"Clear", clear_id, 282, 343, 44, 184, clear_labels);
-        swap_iso = control(window, L"BUTTON", tr(L"Переставить клавиши ISO"), BS_AUTOCHECKBOX | WS_TABSTOP,
-                           IDC_SWAP_ISO, 48, 378, 229, 27);
-        keypad_equal = control(window, L"BUTTON", tr(L"Исправить = в цифроблоке"),
-                               BS_AUTOCHECKBOX | WS_TABSTOP, keypad_equal_id, 282, 378, 230, 27);
-        fn_space = control(window, L"BUTTON", tr(L"Fn + пробел переводит компьютер в сон"),
-                           BS_AUTOCHECKBOX | WS_TABSTOP, fn_space_id, 48, 411, 463, 27);
-        for (std::size_t index = 0; index < extended.size(); ++index) {
-            const int slot = static_cast<int>(index);
-            const bool launchesApp = slot >= 3;
-            extended[index] = control(window, L"BUTTON", tr(extended_labels[index]), BS_AUTOCHECKBOX | WS_TABSTOP,
-                first_extended_id + slot, launchesApp ? 282 : 48, 487 + 25 * (launchesApp ? slot - 3 : slot), 230, 25);
-            if (!extended[index]) {
-                return false;
-            }
-        }
-        keypadStatus = label(L"", SettingsLabel::notice, 572, 554, 414, 51);
-        modifierPresetButton = control(window, L"BUTTON", tr(L"Пресеты…"), WS_TABSTOP,
-                                       modifier_menu_id, 830, 228, 155, 34);
-        const auto space = control(window, L"STATIC", tr(L"Пробел"), SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX,
-                                   static_cast<int>(SettingsLabel::space_bar), 744, 465, 68, 29);
+        status = label(L"", 26, 622, 690, 30, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
+
+        controlPage = SettingsPage::overview;
+        label(L"Magic Keyboard с цифровым блоком · A1843", 198, 91, 790, 25, nullptr, SettingsLabel::muted_card);
+        label(L"Magic Keyboard", 198, 120, 560, 44, appearance.title);
+        connection = label(L"", 198, 179, 545, 27, appearance.heading, SettingsLabel::connection, SS_NOPREFIX | SS_ENDELLIPSIS);
+        filterStatus = label(L"", 198, 210, 545, 25, nullptr, SettingsLabel::device);
+        batteryButton = button(L"Заряд —", refresh_battery_id, 756, 157, 248, 77, WS_DISABLED);
+        label(L"Текущий профиль", 198, 272, 410, 29, appearance.heading);
+        label(L"Модификаторы", 198, 318, 380, 23);
+        overviewPreset = label(L"", 610, 318, 394, 23, nullptr, SettingsLabel::muted_card);
+        label(L"F1–F12", 198, 352, 380, 23);
+        overviewFn = label(L"", 610, 352, 394, 23, nullptr, SettingsLabel::muted_card);
+        label(L"Fn + пробел", 198, 386, 380, 23);
+        overviewSleep = label(L"", 610, 386, 394, 23, nullptr, SettingsLabel::muted_card);
+        keypadStatus = label(L"", 198, 481, 806, 43, nullptr, SettingsLabel::notice);
+        button(L"Изменить назначения", overview_edit_id, 198, 430, 226);
+        button(L"Сочетания клавиш…", keymap_id, 437, 430, 222);
+
+        controlPage = SettingsPage::keys;
+        label(L"Модификаторы", 198, 86, 520, 44, appearance.title);
+        modifierPresetButton = button(L"Пресеты…", modifier_menu_id, 777, 90, 227);
+        label(L"Левая сторона", 198, 134, 390, 22, nullptr, SettingsLabel::muted_card);
+        label(L"Правая сторона", 610, 134, 394, 22, nullptr, SettingsLabel::muted_card);
         for (const auto index : modifier_tab_order) {
             const auto& tile = modifier_tiles[index];
-            modifiers[index] = control(window, L"BUTTON", tr(modifier_keys[index]), WS_TABSTOP,
-                IDC_MOD_FIRST + static_cast<int>(index), tile.x, tile.y, tile.width, 58);
-            if (!modifiers[index]) return false;
+            modifiers[index] = button(modifier_keys[index], IDC_MOD_FIRST + static_cast<int>(index),
+                tile.x, tile.y, tile.width, 58);
         }
-        status = label(L"", SettingsLabel::muted, 26, 620, 485, 38);
-        const auto defaults = control(window, L"BUTTON", tr(L"По умолчанию"), WS_TABSTOP,
-                                      defaults_id, 520, 616, 144, 38);
-        const auto shortcuts = control(window, L"BUTTON", tr(L"Сочетания клавиш…"), WS_TABSTOP,
-                                       keymap_id, 677, 616, 172, 38);
-        const auto save_button = control(window, L"BUTTON", tr(L"Сохранить"), BS_DEFPUSHBUTTON | WS_TABSTOP,
-                                         save_id, 862, 616, 144, 38);
-        return layouts_button && settings_menu && connection && filterStatus && batteryButton && fn_lock && eject && clear && keypad_equal &&
-               fn_space && swap_iso && fn_esc_pause && fn_emoji && status && keypadStatus && space && modifierPresetButton &&
-               defaults && shortcuts && save_button;
+        modifierSelection = label(L"", 198, 246, 440, 32, appearance.heading, SettingsLabel::card, SS_NOPREFIX | SS_ENDELLIPSIS);
+        modifierAssignment = combo(window, tr(L"Назначение"), modifier_assignment_id, 650, 241, 122, 230, modifier_labels);
+
+        label(L"Клавиши и действия", 198, 301, 410, 32, appearance.heading);
+        label(L"F13–F19", 635, 301, 355, 32, appearance.heading);
+        fn_lock = button(L"Мультимедиа без Fn (Fn Lock)", fn_lock_id, 198, 347, 413, 26, BS_AUTOCHECKBOX);
+        fn_esc_pause = button(L"Fn + Esc вызывает Pause", IDC_FN_ESC_PAUSE, 198, 377, 413, 26, BS_AUTOCHECKBOX);
+        fn_emoji = button(L"Fn открывает эмодзи", IDC_FN_EMOJI, 198, 407, 413, 26, BS_AUTOCHECKBOX);
+        swap_iso = button(L"Переставить клавиши ISO", IDC_SWAP_ISO, 198, 437, 413, 26, BS_AUTOCHECKBOX);
+        keypad_equal = button(L"Исправить = в цифроблоке", keypad_equal_id, 198, 467, 413, 26, BS_AUTOCHECKBOX);
+        fn_space = button(L"Fn + пробел переводит компьютер в сон", fn_space_id, 198, 497, 413, 26, BS_AUTOCHECKBOX);
+        eject = combo(window, L"Eject", eject_id, 198, 536, 62, 342, eject_labels);
+        clear = combo(window, L"Clear", clear_id, 198, 572, 62, 342, clear_labels);
+        for (std::size_t index = 0; index < extended.size(); ++index) {
+            const int slot = static_cast<int>(index);
+            extended[index] = button(extended_labels[index], first_extended_id + slot,
+                635, 345 + 27 * slot, 369, 25, BS_AUTOCHECKBOX);
+        }
+        button(L"Приложения на F16–F19…", launch_id, 635, 551, 369);
+        button(L"По умолчанию", defaults_id, 715, 616, 144);
+        button(L"Сохранить", save_id, 871, 616, 133, 36, BS_DEFPUSHBUTTON);
+
+        controlPage = SettingsPage::power;
+        label(L"Питание", 198, 91, 800, 43, appearance.title);
+        powerReading = label(L"Заряд —", 198, 159, 500, 37, appearance.heading);
+        button(L"Обновить заряд", battery_power_id, 756, 155, 248);
+        button(L"Оповещения о заряде…", battery_id, 198, 231, 385);
+        button(L"Усыпить клавиатуру…", suspend_keyboard_id, 610, 231, 394);
+        button(L"Энергосбережение A1843…", power_menu_id, 198, 283, 385);
+
+        controlPage = SettingsPage::preferences;
+        label(L"Настройки", 198, 91, 800, 43, appearance.title);
+        constexpr std::array languageLabels{settingsLocales[0].label, settingsLocales[1].label};
+        languagePicker = combo(window, tr(L"Язык интерфейса"), language_picker_id, 198, 159, 158, 221, languageLabels);
+        themePicker = combo(window, tr(L"Оформление"), theme_picker_id, 610, 159, 141, 251, theme_labels);
+        if (languagePicker) SendMessageW(languagePicker, CB_SETCURSEL, static_cast<WPARAM>(settingsLanguage()), 0);
+        if (themePicker) SendMessageW(themePicker, CB_SETCURSEL, static_cast<WPARAM>(theme), 0);
+        layouts_button = button(L"Раскладки Apple…", layouts_id, 198, 221, 385);
+        button(L"Имя клавиатуры…", device_name_id, 610, 221, 394);
+        button(L"Проверить обновления", check_update_id, 198, 273, 385);
+        button(L"Настроить обновления…", update_settings_id, 610, 273, 394);
+        button(L"Настройки Bluetooth Windows", bluetooth_id, 198, 325, 385);
+        button(L"Дополнительные параметры…", settings_menu_id, 198, 396, 385);
+
+        if (!ok || !eject || !clear || !modifierAssignment || !languagePicker || !themePicker) return false;
+        hints = attach_settings_hints(window);
+        show_profile(current);
+        show_page(window, SettingsPage::overview);
+        return true;
     }
 };
 
@@ -2140,7 +2275,7 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                     RECT available{};
                     GetClientRect(child, &available);
                     if (kind == L"Button") available.right -= px((style & BS_TYPEMASK) == BS_AUTOCHECKBOX ? (main ? 29 : 21) : 10);
-                    if (kind == L"ComboBox") available.right -= px(26);
+                    if (kind == L"ComboBox") available.right -= px(main ? 36 : 26);
                     const HDC dc = GetDC(child);
                     const auto font = reinterpret_cast<HFONT>(SendMessageW(child, WM_GETFONT, 0, 0));
                     const auto previous = SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
@@ -2187,6 +2322,21 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
             WindowState state;
             const bool created = state.create_controls(main);
             if (created) {
+                for (std::size_t page = 0; page < page_labels.size(); ++page) {
+                    const auto section = static_cast<SettingsPage>(page);
+                    state.show_page(main, section);
+                    for (const auto& item : state.controlBounds) {
+                        const bool visible = (GetWindowLongPtrW(item.window, GWL_STYLE) & WS_VISIBLE) != 0;
+                        const auto hint = setting_hint(GetDlgCtrlID(item.window)).text();
+                        TOOLINFOW tip{sizeof(tip), TTF_IDISHWND, main, reinterpret_cast<UINT_PTR>(item.window)};
+                        const bool tipped = state.hints && SendMessageW(state.hints, TTM_GETTOOLINFOW, 0, reinterpret_cast<LPARAM>(&tip));
+                        if (visible != (item.page == SettingsPage::shared || item.page == section) || (hint && !tipped)) {
+                            fits = false;
+                            std::fwprintf(raw, L"%ls\t%u\tVisibility or tooltip mismatch (page %zu, control %d)\n",
+                                settingsLocales[i].tag.data(), dpi, page, GetDlgCtrlID(item.window));
+                        }
+                    }
+                }
                 SendMessageW(state.fn_lock, BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(state.eject, CB_SETCURSEL, 2, 0);
                 RECT original{};
@@ -2231,116 +2381,124 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
     return fits && !ferror(raw);
 }
 
+HMENU create_power_menu(const WindowState& state)
+{
+    const auto menu = CreatePopupMenu();
+    if (!menu) return nullptr;
+    const bool enabled = state.battery_saver_available();
+    for (std::size_t i = 0; i < suspend_labels.size(); ++i) {
+        const auto flag = 1U << i;
+        const bool available = enabled && (flag != suspend_battery || (state.systemHasBattery && state.powerNotification)) &&
+            (flag != suspend_display || state.displayNotification);
+        append_setting(menu, MF_STRING | (available ? MF_ENABLED : MF_GRAYED) |
+            (state.suspendOptions & flag ? MF_CHECKED : MF_UNCHECKED), first_suspend_id + i, tr(suspend_labels[i]));
+    }
+    return menu;
+}
+
 void show_settings_menu(WindowState& state, HWND window, POINT anchor, bool fromTray)
 {
     if (const auto menu = CreatePopupMenu()) {
-        if (fromTray) AppendMenuW(menu, MF_STRING, open_id, tr(L"Открыть Free Magic"));
-        AppendMenuW(menu, MF_STRING, battery_id, tr(L"Оповещения о заряде…"));
-        AppendMenuW(menu, MF_STRING, launch_id, tr(L"Приложения на F16–F19…"));
-        AppendMenuW(menu, MF_STRING, device_name_id, tr(L"Имя клавиатуры…"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, bluetooth_pair_id, tr(L"Сопряжение Bluetooth…"));
-        AppendMenuW(menu, MF_STRING, bluetooth_id, tr(L"Настройки Bluetooth Windows"));
+        if (fromTray) append_setting(menu, MF_STRING, open_id, tr(L"Открыть Free Magic"));
+        append_setting(menu, MF_STRING, battery_id, tr(L"Оповещения о заряде…"));
+        append_setting(menu, MF_STRING, launch_id, tr(L"Приложения на F16–F19…"));
+        append_setting(menu, MF_STRING, device_name_id, tr(L"Имя клавиатуры…"));
+        append_setting(menu, MF_SEPARATOR, 0, nullptr);
+        append_setting(menu, MF_STRING, bluetooth_pair_id, tr(L"Сопряжение Bluetooth…"));
+        append_setting(menu, MF_STRING, bluetooth_id, tr(L"Настройки Bluetooth Windows"));
         const bool repairing = state.bluetooth_busy();
         const bool bluetoothControl = !repairing && state.filter.canControlBluetooth();
-        AppendMenuW(menu, MF_STRING | (bluetoothControl ? MF_ENABLED : MF_GRAYED),
+        append_setting(menu, MF_STRING | (bluetoothControl ? MF_ENABLED : MF_GRAYED),
                     suspend_keyboard_id, tr(L"Усыпить клавиатуру…"));
-        if (const auto saver = CreatePopupMenu()) {
-            for (std::size_t i = 0; i < suspend_labels.size(); ++i) {
-                const auto flag = 1U << i;
-                const bool available = (flag != suspend_battery || (state.systemHasBattery && state.powerNotification)) &&
-                    (flag != suspend_display || state.displayNotification);
-                AppendMenuW(saver, MF_STRING | (available ? MF_ENABLED : MF_GRAYED) |
-                    (state.suspendOptions & flag ? MF_CHECKED : MF_UNCHECKED), first_suspend_id + i, tr(suspend_labels[i]));
-            }
+        if (const auto saver = create_power_menu(state)) {
             const auto availability = state.battery_saver_available() ? MF_ENABLED : MF_GRAYED;
-            if (!AppendMenuW(menu, MF_POPUP | availability, reinterpret_cast<UINT_PTR>(saver), tr(L"Энергосбережение A1843"))) {
+            if (!append_setting(menu, MF_POPUP | availability, reinterpret_cast<UINT_PTR>(saver), tr(L"Энергосбережение A1843"))) {
                 DestroyMenu(saver);
             }
         }
-        AppendMenuW(menu, MF_STRING | (!repairing && state.pairedAddress ? MF_ENABLED : MF_GRAYED), unpair_id,
+        append_setting(menu, MF_STRING | (!repairing && state.pairedAddress ? MF_ENABLED : MF_GRAYED), unpair_id,
                     tr(L"Удалить сопряжение A1843…"));
-        AppendMenuW(menu, MF_STRING | (bluetoothControl && state.pairedAddress ? MF_ENABLED : MF_GRAYED),
+        append_setting(menu, MF_STRING | (bluetoothControl && state.pairedAddress ? MF_ENABLED : MF_GRAYED),
                     factory_reset_id, tr(L"Сбросить A1843 к заводским настройкам…"));
         if (const auto recovery = CreatePopupMenu()) {
             const auto ready = state.startingDriverRecovery || state.driverRecovery || repairing ? MF_GRAYED : MF_ENABLED;
-            AppendMenuW(recovery, MF_STRING | (bluetoothControl && state.pairedAddress ? ready : MF_GRAYED),
+            append_setting(recovery, MF_STRING | (bluetoothControl && state.pairedAddress ? ready : MF_GRAYED),
                         repair_pairing_id, tr(L"Повторить сопряжение A1843…"));
-            AppendMenuW(recovery, MF_STRING | ready, restart_app_id, tr(L"Перезапустить Free Magic"));
-            AppendMenuW(recovery, MF_STRING | ready, restart_driver_id, tr(L"Перезапустить драйвер A1843…"));
-            AppendMenuW(recovery, MF_STRING | ready, reinstall_device_id, tr(L"Переустановить узел A1843…"));
+            append_setting(recovery, MF_STRING | ready, restart_app_id, tr(L"Перезапустить Free Magic"));
+            append_setting(recovery, MF_STRING | ready, restart_driver_id, tr(L"Перезапустить драйвер A1843…"));
+            append_setting(recovery, MF_STRING | ready, reinstall_device_id, tr(L"Переустановить узел A1843…"));
             if (boolean_preference(advanced_config_value, false)) {
-                AppendMenuW(recovery, MF_SEPARATOR, 0, nullptr);
-                AppendMenuW(recovery, MF_STRING | (state.closeOnSleep ? MF_CHECKED : 0), close_driver_id,
+                append_setting(recovery, MF_SEPARATOR, 0, nullptr);
+                append_setting(recovery, MF_STRING | (state.closeOnSleep ? MF_CHECKED : 0), close_driver_id,
                             tr(L"Закрывать связь с драйвером при сне"));
                 for (std::size_t i = 0; i < wake_labels.size(); ++i) {
-                    AppendMenuW(recovery, MF_STRING | (static_cast<DWORD>(state.wakeRecovery) == i ? MF_CHECKED : 0),
+                    append_setting(recovery, MF_STRING | (static_cast<DWORD>(state.wakeRecovery) == i ? MF_CHECKED : 0),
                                 first_wake_id + i, tr(wake_labels[i]));
                 }
             }
-            if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(recovery), tr(L"Восстановление A1843"))) {
+            if (!append_setting(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(recovery), tr(L"Восстановление A1843"))) {
                 DestroyMenu(recovery);
             }
         }
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        if (fromTray) AppendMenuW(menu, MF_STRING, layouts_id, L"Magic Keyboard Layouts…");
+        append_setting(menu, MF_SEPARATOR, 0, nullptr);
+        if (fromTray) append_setting(menu, MF_STRING, layouts_id, L"Magic Keyboard Layouts…");
         if (const auto animationsMenu = CreatePopupMenu()) {
             const DWORD skip = state.desktopAnimations.suppressed;
-            AppendMenuW(animationsMenu, MF_STRING | (skip & skip_keyboard_animation ? MF_CHECKED : 0),
+            append_setting(animationsMenu, MF_STRING | (skip & skip_keyboard_animation ? MF_CHECKED : 0),
                         keyboard_animation_id, tr(L"Отключать для Ctrl+Win+←/→"));
-            AppendMenuW(animationsMenu, MF_STRING | (skip & skip_injected_animation ? MF_CHECKED : 0),
+            append_setting(animationsMenu, MF_STRING | (skip & skip_injected_animation ? MF_CHECKED : 0),
                         injected_animation_id, tr(L"Отключать для сочетаний от приложений"));
             BOOL animations = FALSE;
             const bool available = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE;
-            AppendMenuW(animationsMenu, MF_STRING | (available ? 0 : MF_GRAYED) |
+            append_setting(animationsMenu, MF_STRING | (available ? 0 : MF_GRAYED) |
                         (animations || state.desktopAnimations.restorePending ? MF_CHECKED : 0),
                         animations_id, tr(L"Системные анимации Windows"));
-            if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(animationsMenu), tr(L"Анимация рабочих столов"))) {
+            if (!append_setting(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(animationsMenu), tr(L"Анимация рабочих столов"))) {
                 DestroyMenu(animationsMenu);
             }
         }
-        AppendMenuW(menu, MF_STRING | (num_lock_on_start() ? MF_CHECKED : 0), num_lock_on_start_id,
+        append_setting(menu, MF_STRING | (num_lock_on_start() ? MF_CHECKED : 0), num_lock_on_start_id,
                     tr(L"Включать Num Lock при запуске"));
-        AppendMenuW(menu, MF_STRING | (autostart_enabled() ? MF_CHECKED : MF_UNCHECKED), autostart_id,
+        append_setting(menu, MF_STRING | (autostart_enabled() ? MF_CHECKED : MF_UNCHECKED), autostart_id,
                     tr(L"Запускать при входе в Windows"));
-        AppendMenuW(menu, MF_STRING | (boolean_preference(start_minimized_value, false) ? MF_CHECKED : 0),
+        append_setting(menu, MF_STRING | (boolean_preference(start_minimized_value, false) ? MF_CHECKED : 0),
                     start_minimized_id, tr(L"Запускать свёрнутым в трей"));
-        AppendMenuW(menu, MF_STRING | (boolean_preference(splash_value, false) ? MF_CHECKED : 0),
+        append_setting(menu, MF_STRING | (boolean_preference(splash_value, false) ? MF_CHECKED : 0),
                     splash_id, tr(L"Показывать заставку"));
-        AppendMenuW(menu, MF_STRING | (boolean_preference(advanced_config_value, false) ? MF_CHECKED : 0),
+        append_setting(menu, MF_STRING | (boolean_preference(advanced_config_value, false) ? MF_CHECKED : 0),
                     advanced_config_id, tr(L"Дополнительные настройки драйвера"));
         if (const auto theme = CreatePopupMenu()) {
             for (std::size_t i = 0; i < theme_labels.size(); ++i) {
-                AppendMenuW(theme, MF_STRING | (static_cast<DWORD>(state.theme) == i ? MF_CHECKED : 0),
+                append_setting(theme, MF_STRING | (static_cast<DWORD>(state.theme) == i ? MF_CHECKED : 0),
                             first_theme_id + i, tr(theme_labels[i]));
             }
-            if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(theme), tr(L"Оформление"))) DestroyMenu(theme);
+            if (!append_setting(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(theme), tr(L"Оформление"))) DestroyMenu(theme);
         }
         if (const auto languages = CreatePopupMenu()) {
             for (std::size_t i = 0; i < settingsLocales.size(); ++i) {
-                AppendMenuW(languages, MF_STRING | (static_cast<DWORD>(settingsLanguage()) == i ? MF_CHECKED : 0),
+                append_setting(languages, MF_STRING | (static_cast<DWORD>(settingsLanguage()) == i ? MF_CHECKED : 0),
                             first_language_id + i, settingsLocales[i].label);
             }
-            if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(languages), tr(L"Язык интерфейса"))) {
+            if (!append_setting(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(languages), tr(L"Язык интерфейса"))) {
                 DestroyMenu(languages);
             }
         }
         if (const auto storage = CreatePopupMenu()) {
             const bool ini = preferences().uses_ini();
-            AppendMenuW(storage, MF_STRING | (!ini ? MF_CHECKED : 0), registry_storage_id, tr(L"Реестр Windows"));
-            AppendMenuW(storage, MF_STRING | (ini ? MF_CHECKED : 0), ini_storage_id, tr(L"INI-файл"));
-            if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(storage), tr(L"Хранение настроек"))) {
+            append_setting(storage, MF_STRING | (!ini ? MF_CHECKED : 0), registry_storage_id, tr(L"Реестр Windows"));
+            append_setting(storage, MF_STRING | (ini ? MF_CHECKED : 0), ini_storage_id, tr(L"INI-файл"));
+            if (!append_setting(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(storage), tr(L"Хранение настроек"))) {
                 DestroyMenu(storage);
             }
         }
-        AppendMenuW(menu, MF_STRING, reset_preferences_id, tr(L"Сбросить все настройки…"));
-        AppendMenuW(menu, MF_STRING, check_update_id, tr(L"Проверить обновления"));
-        AppendMenuW(menu, MF_STRING, web_update_id, tr(L"Проверить через браузер"));
-        AppendMenuW(menu, MF_STRING, update_settings_id, tr(L"Настроить обновления…"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, quit_id, tr(L"Выход"));
+        append_setting(menu, MF_STRING, reset_preferences_id, tr(L"Сбросить все настройки…"));
+        append_setting(menu, MF_STRING, check_update_id, tr(L"Проверить обновления"));
+        append_setting(menu, MF_STRING, web_update_id, tr(L"Проверить через браузер"));
+        append_setting(menu, MF_STRING, update_settings_id, tr(L"Настроить обновления…"));
+        append_setting(menu, MF_SEPARATOR, 0, nullptr);
+        append_setting(menu, MF_STRING, quit_id, tr(L"Выход"));
         SetForegroundWindow(window);
-        TrackPopupMenu(menu, TPM_RIGHTBUTTON, anchor.x, anchor.y, 0, window, nullptr);
+        trackSettingsMenu(menu, TPM_RIGHTBUTTON, anchor.x, anchor.y, window);
         PostMessageW(window, WM_NULL, 0, 0);
         DestroyMenu(menu);
     }
@@ -2369,12 +2527,27 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     case WM_PAINT:
         state->appearance.paint(window);
         return 0;
+    case WM_PRINTCLIENT:
+        state->appearance.paint(window, reinterpret_cast<HDC>(wparam));
+        return 0;
     case WM_CTLCOLORSTATIC:
         return reinterpret_cast<LRESULT>(state->appearance.label_brush(reinterpret_cast<HDC>(wparam),
             static_cast<SettingsLabel>(GetDlgCtrlID(reinterpret_cast<HWND>(lparam)))));
     case WM_CTLCOLORLISTBOX:
         return reinterpret_cast<LRESULT>(state->appearance.label_brush(reinterpret_cast<HDC>(wparam),
             SettingsLabel::card));
+    case WM_MEASUREITEM: {
+        auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(lparam);
+        if (item->CtlType != ODT_COMBOBOX) break;
+        item->itemHeight = state->scale(24);
+        return TRUE;
+    }
+    case WM_DRAWITEM: {
+        const auto& item = *reinterpret_cast<const DRAWITEMSTRUCT*>(lparam);
+        if (item.CtlType != ODT_COMBOBOX) break;
+        state->appearance.draw_combo_choice(item);
+        return TRUE;
+    }
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
         if (state && state->appearance.body) state->appearance.apply_theme(window, state->theme);
@@ -2388,10 +2561,13 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             const auto index = id - IDC_MOD_FIRST;
             const auto role = static_cast<unsigned>(state->advanced.settings.modifier_for(modifiableKeys[index]));
             return state->appearance.draw_modifier(draw, tr(modifier_tiles[index].legend), tr(modifier_roles[role]),
-                                                 state->advanced.overrides[index] != inheritPreset);
+                state->advanced.overrides[index] != inheritPreset, index == state->selectedModifier);
         }
         SettingsButton kind = SettingsButton::secondary;
-        if (id == save_id) kind = SettingsButton::primary;
+        if (id >= nav_overview_id && id <= nav_preferences_id) {
+            kind = static_cast<SettingsPage>(id - nav_overview_id) == state->page ?
+                SettingsButton::selected_navigation : SettingsButton::navigation;
+        } else if (id == save_id || id == overview_edit_id) kind = SettingsButton::primary;
         else if (id == refresh_battery_id) kind = SettingsButton::battery;
         else if (id == modifier_menu_id) kind = SettingsButton::card_action;
         else if ((GetWindowLongPtrW(notification->hwndFrom, GWL_STYLE) & BS_TYPEMASK) == BS_AUTOCHECKBOX) {
@@ -2509,6 +2685,25 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         break;
     case WM_COMMAND: {
         const auto id = LOWORD(wparam);
+        if (id >= nav_overview_id && id <= nav_preferences_id) {
+            state->show_page(window, static_cast<SettingsPage>(id - nav_overview_id));
+            return 0;
+        }
+        if (id == overview_edit_id) {
+            state->show_page(window, SettingsPage::keys);
+            SetFocus(state->modifiers[state->selectedModifier]);
+            return 0;
+        }
+        if (id == power_menu_id) {
+            RECT anchor{};
+            if (GetWindowRect(GetDlgItem(window, power_menu_id), &anchor)) {
+                if (const auto menu = create_power_menu(*state)) {
+                    trackSettingsMenu(menu, TPM_RIGHTBUTTON, anchor.left, anchor.bottom, window);
+                    DestroyMenu(menu);
+                }
+            }
+            return 0;
+        }
         if (id == settings_menu_id) {
             RECT button{};
             if (GetWindowRect(reinterpret_cast<HWND>(lparam), &button)) {
@@ -2530,18 +2725,27 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return 0;
         }
-        if (id >= first_theme_id && id < first_theme_id + theme_labels.size()) {
-            const DWORD theme = id - first_theme_id;
+        if ((id >= first_theme_id && id < first_theme_id + theme_labels.size()) ||
+            (id == theme_picker_id && HIWORD(wparam) == CBN_SELCHANGE)) {
+            const auto theme = static_cast<DWORD>(id == theme_picker_id ?
+                SendMessageW(state->themePicker, CB_GETCURSEL, 0, 0) : id - first_theme_id);
+            if (theme >= theme_labels.size()) return 0;
             if (preferences().write(theme_value, REG_DWORD, &theme, sizeof(theme)) == ERROR_SUCCESS) {
                 state->theme = static_cast<SettingsTheme>(theme);
                 state->appearance.apply_theme(window, state->theme);
             } else {
                 SetWindowTextW(state->status, tr(L"Не удалось сохранить оформление."));
             }
+            SendMessageW(state->themePicker, CB_SETCURSEL, static_cast<WPARAM>(state->theme), 0);
             return 0;
         }
-        if (id >= first_language_id && id < first_language_id + settingsLocales.size()) {
-            const auto language = static_cast<SettingsLanguage>(id - first_language_id);
+        if ((id >= first_language_id && id < first_language_id + settingsLocales.size()) ||
+            (id == language_picker_id && HIWORD(wparam) == CBN_SELCHANGE)) {
+            const auto value = static_cast<DWORD>(id == language_picker_id ?
+                SendMessageW(state->languagePicker, CB_GETCURSEL, 0, 0) : id - first_language_id);
+            SendMessageW(state->languagePicker, CB_SETCURSEL, static_cast<WPARAM>(settingsLanguage()), 0);
+            if (value >= settingsLocales.size()) return 0;
+            const auto language = languageFromPreference(value);
             if (language != settingsLanguage()) state->request_restart(window, false, language);
             return 0;
         }
@@ -2771,7 +2975,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return 0;
         }
-        if (id == refresh_battery_id && !(GetKeyState(VK_MENU) < 0 || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_SHIFT) < 0)) {
+        if (id == battery_power_id || (id == refresh_battery_id &&
+            !(GetKeyState(VK_MENU) < 0 || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_SHIFT) < 0))) {
             if (state->connectionTransport == Transport::usb) wiredBattery.lastPoll = 0;
             if (state->connectionTransport == Transport::bluetooth) wirelessBattery.lastPoll = 0;
             state->poll(window);
@@ -2803,7 +3008,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id >= IDC_MOD_FIRST && id < IDC_MOD_FIRST + modifiableKeyCount && HIWORD(wparam) == BN_CLICKED) {
-            state->choose_modifier(window, id - IDC_MOD_FIRST);
+            state->select_modifier(id - IDC_MOD_FIRST);
+            return 0;
+        }
+        if (id == modifier_assignment_id && HIWORD(wparam) == CBN_SELCHANGE) {
+            const auto choice = SendMessageW(state->modifierAssignment, CB_GETCURSEL, 0, 0);
+            if (choice >= 0 && static_cast<std::size_t>(choice) < modifier_labels.size()) {
+                state->advanced.overrides[state->selectedModifier] = choice == 0 ? inheritPreset : static_cast<BYTE>(choice - 1);
+                state->show_modifiers();
+                SetWindowTextW(state->status, tr(L"Есть несохранённые изменения."));
+            }
             return 0;
         }
         if (id == defaults_id) {
@@ -3023,9 +3237,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
     DWORD savedLanguage = 0;
     DWORD languageSize = sizeof(savedLanguage);
     setSettingsLanguage(languageFromWindows());
-    if (preferences().read(language_value, RRF_RT_REG_DWORD, &savedLanguage, &languageSize) == ERROR_SUCCESS &&
-        savedLanguage < settingsLocales.size()) {
-        setSettingsLanguage(static_cast<SettingsLanguage>(savedLanguage));
+    if (preferences().read(language_value, RRF_RT_REG_DWORD, &savedLanguage, &languageSize) == ERROR_SUCCESS) {
+        setSettingsLanguage(languageFromPreference(savedLanguage));
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WindowState state;

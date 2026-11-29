@@ -33,7 +33,7 @@ if(MSVC)
 endif()
 
 add_executable(free_magic_settings WIN32 src/settings_app.cpp src/settings_store.cpp src/filter_client.cpp src/windows_actions.cpp
-    src/settings_appearance.cpp src/settings_text.cpp src/shortcut_dialog.cpp src/update_check.cpp src/update_install.cpp
+    src/settings_appearance.cpp src/settings_text.cpp src/settings_hints.cpp src/shortcut_dialog.cpp src/update_check.cpp src/update_install.cpp
     src/usb_battery.cpp src/free_magic.rc)
 target_compile_definitions(free_magic_settings PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
     FREE_MAGIC_VERSION=L"${PROJECT_VERSION}" FREE_MAGIC_RELEASE_BASE=L"${FREE_MAGIC_RELEASE_BASE}"

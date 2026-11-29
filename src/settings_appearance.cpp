@@ -21,20 +21,18 @@ struct Palette {
     COLORREF link;
 };
 
-constexpr Palette lightPalette{RGB(239, 243, 250), RGB(255, 255, 255), RGB(24, 34, 54),
-    RGB(82, 96, 122), RGB(213, 222, 236), RGB(232, 236, 255), RGB(246, 248, 253),
-    RGB(157, 167, 228), RGB(46, 56, 170)};
-constexpr Palette darkPalette{RGB(18, 23, 34), RGB(27, 34, 49), RGB(240, 243, 252),
-    RGB(174, 185, 207), RGB(56, 68, 94), RGB(43, 55, 92), RGB(34, 42, 62),
-    RGB(101, 118, 178), RGB(170, 185, 255)};
+constexpr Palette lightPalette{RGB(244, 247, 248), RGB(255, 255, 255), RGB(24, 39, 48),
+    RGB(78, 98, 108), RGB(219, 228, 232), RGB(225, 243, 240), RGB(245, 248, 249),
+    RGB(122, 174, 164), RGB(0, 103, 94)};
+// WINTERMUTE's Zebar palette. Use the raised panel for keys and the mint accent for active controls.
+constexpr Palette darkPalette{RGB(7, 13, 19), RGB(14, 25, 34), RGB(230, 241, 245),
+    RGB(165, 186, 197), RGB(45, 70, 83), RGB(20, 49, 49), RGB(20, 38, 49),
+    RGB(49, 105, 91), RGB(102, 219, 178)};
 constexpr auto white = RGB(255, 255, 255);
-constexpr auto accent = RGB(62, 74, 213);
-constexpr auto accentPressed = RGB(46, 56, 170);
-constexpr auto dark = RGB(20, 31, 57);
-constexpr auto darkRaised = RGB(36, 50, 83);
-constexpr auto darkBorder = RGB(70, 86, 124);
-constexpr auto deviceText = RGB(198, 211, 239);
-constexpr auto charge = RGB(102, 231, 185);
+constexpr auto accent = RGB(0, 105, 95);
+constexpr auto activeDark = RGB(102, 219, 178);
+constexpr auto focusDark = RGB(103, 183, 255);
+constexpr auto accentPressed = RGB(0, 86, 78);
 
 void rounded(HDC dc, const RECT& rect, COLORREF fill, COLORREF outline, int diameter)
 {
@@ -60,7 +58,7 @@ SettingsAppearance::~SettingsAppearance()
     for (const auto font : {body, title, heading, keyLegend, keyRole}) {
         if (font) DeleteObject(font);
     }
-    for (const auto brush : {canvas, card, device, keyFace}) {
+    for (const auto brush : {canvas, card}) {
         if (brush) DeleteObject(brush);
     }
 }
@@ -114,15 +112,13 @@ void SettingsAppearance::apply_theme(HWND window, SettingsTheme theme)
     }
     darkTheme = theme == SettingsTheme::dark || (theme == SettingsTheme::system && !light);
     const auto& colors = darkTheme ? darkPalette : lightPalette;
-    for (auto* brush : {&canvas, &card, &device, &keyFace}) {
+    for (auto* brush : {&canvas, &card}) {
         if (*brush) DeleteObject(*brush);
         *brush = nullptr;
     }
     if (!highContrast) {
         canvas = CreateSolidBrush(colors.background);
         card = CreateSolidBrush(colors.surface);
-        device = CreateSolidBrush(dark);
-        keyFace = CreateSolidBrush(colors.keyBackground);
     }
     const COLORREF caption = highContrast ? DWMWA_COLOR_DEFAULT : colors.background;
     const COLORREF ink = highContrast ? DWMWA_COLOR_DEFAULT : colors.ink;
@@ -140,56 +136,94 @@ HBRUSH SettingsAppearance::label_brush(HDC dc, SettingsLabel role) const
         SetBkColor(dc, GetSysColor(COLOR_BTNFACE));
         return GetSysColorBrush(COLOR_BTNFACE);
     }
-    const bool onDevice = role == SettingsLabel::device || role == SettingsLabel::connection;
     const bool onCanvas = role == SettingsLabel::canvas || role == SettingsLabel::muted;
-    const bool space = role == SettingsLabel::space_bar;
-    const bool subdued = role == SettingsLabel::muted || role == SettingsLabel::muted_card || space;
+    const bool subdued = role == SettingsLabel::muted || role == SettingsLabel::muted_card || role == SettingsLabel::device;
     const auto& colors = darkTheme ? darkPalette : lightPalette;
-    const auto text = onDevice ? (role == SettingsLabel::connection ? white : deviceText) :
-        role == SettingsLabel::notice ? colors.link : subdued ? colors.muted : colors.ink;
+    const auto text = role == SettingsLabel::notice ? colors.link : subdued ? colors.muted : colors.ink;
     SetTextColor(dc, text);
-    SetBkColor(dc, onDevice ? dark : onCanvas ? colors.background : space ? colors.keyBackground : colors.surface);
-    return onDevice ? device : onCanvas ? canvas : space ? keyFace : card;
+    SetBkColor(dc, onCanvas ? colors.background : colors.surface);
+    return onCanvas ? canvas : card;
 }
 
-void SettingsAppearance::paint(HWND window) const
+void SettingsAppearance::paint(HWND window, HDC target) const
 {
     PAINTSTRUCT draw{};
-    const HDC dc = BeginPaint(window, &draw);
+    const HDC dc = target ? target : BeginPaint(window, &draw);
     RECT client{};
     GetClientRect(window, &client);
     FillRect(dc, &client, canvas ? canvas : GetSysColorBrush(COLOR_BTNFACE));
-    DrawIconEx(dc, scale(26), scale(22), reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON)),
-               scale(48), scale(48), 0, nullptr, DI_NORMAL);
     if (!highContrast) {
         const auto& colors = darkTheme ? darkPalette : lightPalette;
-        const auto panel = [this, dc](int x, int y, int w, int h, COLORREF fill, COLORREF line) {
-            rounded(dc, {scale(x), scale(y), scale(x + w), scale(y + h)}, fill, line, scale(26));
-        };
-        panel(26, 88, 980, 108, dark, dark);
-        panel(26, 214, 508, 392, colors.surface, colors.border);
-        panel(550, 214, 456, 392, colors.surface, colors.border);
-        const RECT divider{scale(47), scale(444), scale(512), scale(445)};
+        const RECT content{scale(176), scale(67), client.right, scale(607)};
+        FillRect(dc, &content, card);
         SetDCBrushColor(dc, colors.border);
-        FillRect(dc, &divider, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        rounded(dc, {scale(740), scale(451), scale(816), scale(509)}, colors.keyBackground, colors.border, scale(13));
-
-        panel(550, 115, 166, 53, darkRaised, darkBorder);
-        for (int row = 0; row < 4; ++row) {
-            for (int column = 0; column < 15; ++column) {
-                if (column == 11 || (row == 3 && column >= 3 && column <= 7)) continue;
-                const int left = 557 + 10 * column;
-                const int top = 121 + 10 * row;
-                rounded(dc, {scale(left), scale(top), scale(left + 7), scale(top + 7)},
-                        darkBorder, darkBorder, scale(2));
-            }
+        const auto divider = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+        for (const RECT line : {RECT{0, scale(66), client.right, scale(67)},
+            RECT{0, scale(607), client.right, scale(608)}, RECT{scale(175), scale(67), scale(176), scale(607)}}) {
+            FillRect(dc, &line, divider);
         }
-        rounded(dc, {scale(587), scale(151), scale(634), scale(158)}, darkBorder, darkBorder, scale(2));
     }
-    EndPaint(window, &draw);
+    DrawIconEx(dc, scale(21), scale(19), reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON)),
+               scale(28), scale(28), 0, nullptr, DI_NORMAL);
+    if (!target) EndPaint(window, &draw);
 }
 
-LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_t* key, const wchar_t* role, bool custom) const
+bool SettingsAppearance::paint_combo(HWND combo, HDC dc) const
+{
+    if (highContrast) return false;
+    RECT area{};
+    GetClientRect(combo, &area);
+    const bool active = GetFocus() == combo || SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0);
+    const auto& colors = darkTheme ? darkPalette : lightPalette;
+    const auto focus = darkTheme ? focusDark : colors.link;
+    const auto previous = SaveDC(dc);
+    if (!previous) return false;
+    FillRect(dc, &area, card);
+    rounded(dc, area, colors.keyBackground, active ? focus : colors.border, scale(8));
+    wchar_t text[256]{};
+    GetWindowTextW(combo, text, ARRAYSIZE(text));
+    SetTextColor(dc, IsWindowEnabled(combo) ? colors.ink : colors.muted);
+    SelectObject(dc, body);
+    SetBkMode(dc, TRANSPARENT);
+    RECT label{area.left + scale(9), area.top, area.right - scale(27), area.bottom};
+    DrawTextW(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, GetStockObject(DC_PEN));
+    SetDCPenColor(dc, active ? focus : colors.muted);
+    const int x = area.right - scale(13);
+    const int y = (area.top + area.bottom) / 2;
+    const POINT chevron[]{{x - scale(4), y - scale(2)}, {x, y + scale(2)}, {x + scale(4), y - scale(2)}};
+    Polyline(dc, chevron, ARRAYSIZE(chevron));
+    RestoreDC(dc, previous);
+    return true;
+}
+
+void SettingsAppearance::draw_combo_choice(const DRAWITEMSTRUCT& item) const
+{
+    const auto dc = item.hDC;
+    const auto previous = SaveDC(dc);
+    if (!previous) return;
+    const auto& colors = darkTheme ? darkPalette : lightPalette;
+    const bool selected = (item.itemState & ODS_SELECTED) != 0;
+    SetDCBrushColor(dc, highContrast ? GetSysColor(selected ? COLOR_HIGHLIGHT : COLOR_WINDOW) :
+        selected ? colors.selection : colors.surface);
+    FillRect(dc, &item.rcItem, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    SetTextColor(dc, highContrast ? GetSysColor(selected ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT) :
+        selected ? colors.link : colors.ink);
+    SetBkMode(dc, TRANSPARENT);
+    SelectObject(dc, body);
+    auto area = item.rcItem;
+    area.left += scale(9);
+    wchar_t text[256]{};
+    const auto length = item.itemID == UINT_MAX ? CB_ERR : SendMessageW(item.hwndItem, CB_GETLBTEXTLEN, item.itemID, 0);
+    if (length >= 0 && static_cast<std::size_t>(length) < ARRAYSIZE(text)) {
+        SendMessageW(item.hwndItem, CB_GETLBTEXT, item.itemID, reinterpret_cast<LPARAM>(text));
+        DrawTextW(dc, text, -1, &area, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    if (item.itemState & ODS_FOCUS) DrawFocusRect(dc, &item.rcItem);
+    RestoreDC(dc, previous);
+}
+
+LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_t* key, const wchar_t* role, bool custom, bool selected) const
 {
     if (draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
     const auto dc = draw.hdc;
@@ -199,7 +233,7 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     FillRect(dc, &draw.rc, card ? card : GetSysColorBrush(COLOR_BTNFACE));
     const bool pressed = (draw.uItemState & CDIS_SELECTED) != 0;
     const bool hot = (draw.uItemState & CDIS_HOT) != 0;
-    const bool systemHighlighted = custom || hot || pressed;
+    const bool systemHighlighted = selected || custom || hot || pressed;
     const bool focused = (draw.uItemState & CDIS_FOCUS) &&
         !(SendMessageW(draw.hdr.hwndFrom, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
     const auto& colors = darkTheme ? darkPalette : lightPalette;
@@ -210,10 +244,10 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
         if (pressed) OffsetRect(&face, 0, scale(2));
     }
     const auto fill = highContrast ? GetSysColor(systemHighlighted ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
-        custom || hot || pressed ? colors.selection : colors.keyBackground;
-    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) :
-        focused || pressed ? colors.link : custom || hot ? colors.keyEdge : colors.border;
-    rounded(dc, face, fill, edge, scale(13));
+        systemHighlighted ? colors.selection : colors.keyBackground;
+    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : focused && darkTheme ? focusDark :
+        selected || focused || pressed ? colors.link : custom || hot ? colors.keyEdge : colors.border;
+    rounded(dc, face, fill, edge, scale(8));
 
     auto legend = face;
     legend.top += scale(7);
@@ -229,7 +263,7 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     SetTextColor(dc, highContrast ? systemText : colors.muted);
     DrawTextW(dc, key, -1, &legend, format);
     if (keyRole) SelectObject(dc, keyRole);
-    SetTextColor(dc, highContrast ? systemText : custom ? colors.link : colors.ink);
+    SetTextColor(dc, highContrast ? systemText : (custom || selected) ? colors.link : colors.ink);
     DrawTextW(dc, role, -1, &assigned, format);
     if (focused) {
         InflateRect(&face, -scale(3), -scale(3));
@@ -280,28 +314,35 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
         text.left += scale(29);
         SetTextColor(dc, colors.ink);
     } else if (kind == SettingsButton::battery) {
-        FillRect(dc, &rect, device);
-        rounded(dc, rect, pressed || hot ? darkBorder : darkRaised, focused ? charge : darkBorder, scale(20));
+        FillRect(dc, &rect, card);
+        rounded(dc, rect, colors.selection, pressed || hot || focused ? colors.link : colors.selection, scale(16));
         text.left += scale(16);
         text.right -= scale(16);
         text.bottom -= scale(12);
         if (heading) SelectObject(dc, heading);
-        SetTextColor(dc, enabled ? white : deviceText);
+        SetTextColor(dc, enabled ? colors.link : colors.muted);
         RECT meter{text.left, rect.bottom - scale(20), text.right, rect.bottom - scale(14)};
-        rounded(dc, meter, darkBorder, darkBorder, scale(6));
+        rounded(dc, meter, colors.border, colors.border, scale(6));
         if (percent > 0 && percent <= 100) {
             meter.right = meter.left + MulDiv(meter.right - meter.left, static_cast<int>(percent), 100);
-            rounded(dc, meter, charge, charge, scale(6));
+            rounded(dc, meter, colors.link, colors.link, scale(6));
         }
+    } else if (kind == SettingsButton::navigation || kind == SettingsButton::selected_navigation) {
+        const bool selected = kind == SettingsButton::selected_navigation;
+        FillRect(dc, &rect, canvas);
+        if (selected || hot || pressed || focused) rounded(dc, rect, colors.selection, focused ? colors.link : colors.selection, scale(10));
+        text.left += scale(12);
+        SetTextColor(dc, selected ? colors.link : colors.ink);
     } else {
         const bool primary = kind == SettingsButton::primary;
         FillRect(dc, &rect, kind == SettingsButton::card_action ? card : canvas);
-        const auto fill = primary ? (pressed || hot ? accentPressed : accent)
+        const auto fill = primary ? darkTheme ? activeDark : (pressed || hot ? accentPressed : accent)
             : pressed || hot ? colors.selection : colors.surface;
-        rounded(dc, rect, fill, focused ? colors.link : primary ? fill : colors.border, scale(13));
-        SetTextColor(dc, primary ? white : colors.ink);
+        rounded(dc, rect, fill, focused ? (darkTheme ? focusDark : colors.link) : primary ? fill : colors.border, scale(8));
+        SetTextColor(dc, primary ? (darkTheme ? darkPalette.background : white) : enabled ? colors.ink : colors.muted);
     }
-    const UINT alignment = kind == SettingsButton::toggle || kind == SettingsButton::battery ? DT_LEFT : DT_CENTER;
+    const UINT alignment = kind == SettingsButton::toggle || kind == SettingsButton::battery ||
+        kind == SettingsButton::navigation || kind == SettingsButton::selected_navigation ? DT_LEFT : DT_CENTER;
     DrawTextW(dc, label, -1, &text, alignment | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     if (focused) {
         auto focus = rect;

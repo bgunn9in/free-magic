@@ -512,3 +512,9 @@ The user installed Free Magic 0.1.0.22 and confirmed it worked on the physical A
 This trial verified the reported percentage and charging state at the current level. Lower charge levels, the transition to FullyCharged and the remaining physical scenarios are pending.
 
 > Resume Free Magic from checkpoint 112. Continue the physical 0.1.0.22 trial and record the remaining scenarios. When the user returns to Magic Utilities, verify the saved Bluetooth pair and startup against checkpoint 111. Apply the user's chosen interface direction after reviewing the mockups.
+
+### 113. WINTERMUTE interface, two languages and setting hints
+
+The settings app now has Overview, Keys, Power and Settings pages. The dark theme uses the WINTERMUTE desktop palette. The key editor shows a physical label and an assigned role for each modifier, with a separate list to change the selected key. Native hints describe controls, list choices and menu options. English and Russian retain their previous preference values. A saved value for a removed locale opens the app in English. The layout test checked the two locales, three DPI settings, page visibility and control hint registration. Debug and Release CTest each passed 6/6. [WINTERMUTE palette](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
+
+> Resume Free Magic from checkpoint 113. Use the redesigned app to verify modifier assignments and the app's hint text in English and Russian. Keep the physical A1843 Bluetooth pairing intact.
