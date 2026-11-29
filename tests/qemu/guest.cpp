@@ -12,6 +12,26 @@
 using namespace free_magic;
 constexpr unsigned long long fixtureAddress = 0x02fa00000006;
 
+constexpr DWORD inputKeys[] = {VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10,
+    VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18, VK_F19, VK_INSERT, VK_DELETE,
+    VK_LCONTROL, VK_LSHIFT, VK_RCONTROL, VK_APPS};
+static std::array<bool, ARRAYSIZE(inputKeys)> pressed{};
+static std::array<bool, ARRAYSIZE(inputKeys)> released{};
+
+static LRESULT CALLBACK observe_key(int code, WPARAM message, LPARAM details)
+{
+    if (code == HC_ACTION) {
+        const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(details);
+        for (size_t index = 0; index < ARRAYSIZE(inputKeys); ++index) {
+            if (inputKeys[index] != key.vkCode) continue;
+            if (!(key.flags & LLKHF_UP)) pressed[index] = true;
+            else if (pressed[index]) released[index] = true;
+            break;
+        }
+    }
+    return CallNextHookEx(nullptr, code, message, details);
+}
+
 bool check_altgr()
 {
     const auto previous = GetKeyboardLayout(0);
@@ -144,27 +164,26 @@ int main(int argc, char** argv)
     if (!wired && _stricmp(argv[1], "input") != 0) return 2;
     // Resume the USB-backed test radio before the fixture sends interrupt reports.
     if (!wired) readBluetoothBattery();
-    constexpr int keys[] = {VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10,
-        VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18, VK_F19, VK_INSERT, VK_DELETE,
-        VK_LCONTROL, VK_LSHIFT, VK_RCONTROL, VK_APPS};
-    std::array<bool, ARRAYSIZE(keys)> pressed{};
-    std::array<bool, ARRAYSIZE(keys)> released{};
+    const auto hook = SetWindowsHookExW(WH_KEYBOARD_LL, observe_key, GetModuleHandleW(nullptr), 0);
+    if (!hook) {
+        std::printf("FM_KEY_FAILED HOOK=%lu\n", GetLastError());
+        return 1;
+    }
     std::puts("FM_READY");
     std::fflush(stdout);
     const auto start = GetTickCount64();
     const auto duration = slowInput ? 45000ULL : 10000ULL;
     while (GetTickCount64() - start < duration) {
-        for (size_t index = 0; index < ARRAYSIZE(keys); ++index) {
-            if (GetAsyncKeyState(keys[index]) < 0) pressed[index] = true;
-            else if (pressed[index]) released[index] = true;
-        }
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
         if (slowInput && std::all_of(released.begin(), released.end(), [](bool observed) { return observed; })) break;
-        Sleep(5);
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
     }
+    UnhookWindowsHookEx(hook);
     bool all = true;
-    for (size_t index = 0; index < ARRAYSIZE(keys); ++index) {
-        if (!pressed[index] || !released[index] || GetAsyncKeyState(keys[index]) < 0) {
-            std::printf("FM_KEY_FAILED VK=%02X DOWN=%d UP=%d\n", keys[index], pressed[index], released[index]);
+    for (size_t index = 0; index < ARRAYSIZE(inputKeys); ++index) {
+        if (!pressed[index] || !released[index] || GetAsyncKeyState(inputKeys[index]) < 0) {
+            std::printf("FM_KEY_FAILED VK=%02X DOWN=%d UP=%d\n", inputKeys[index], pressed[index], released[index]);
             all = false;
         }
     }

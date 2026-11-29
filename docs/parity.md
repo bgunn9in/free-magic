@@ -326,3 +326,15 @@ The 30-second retry also timed out and rolled back to the Bluetooth guest's 0.1.
 The QEMU trace recorded `--driver-check ` with a trailing space in the process started by Windows PowerShell. The process opened the settings window and exchanged profiles in the normal poll loop. The separately launched probe completed the exchange in 78 ms. Both executables now trim surrounding command-line whitespace, including for the installer's `--quiet` switch. The probe keeps its original ten-second limit. The signed candidate installed as 0.1.0.22 with the USB device detached. The first USB input run reached the control interface but missed F14, and the runner detached the fixture before the guest finished its battery check. The runner now allows the guest to finish.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 83. Install the whitespace fix with both virtual transports attached in their respective guests. Repeat the input, battery, switcher and power tests before publishing and exercising the public update.
+
+### 84. Signed installer passed with both virtual transports
+
+The 0.1.0.22 installer from commit `1a8c761` returned 0 in both the USB and Bluetooth guests with the fixture connected. It ran the profile probe with the ten-second limit. The Bluetooth upgrade staged the new package and kept the synthetic pair. The first Bluetooth input audit read an 82% battery and missed the Context Menu key in the key-state sampler. The guest probe now listens to key-down and key-up events and checks for stuck keys at the end. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46257342095)
+
+> Resume Free Magic 0.1.0.22 from checkpoint 84. Repeat the input audits with the event-based guest probe. Complete the switcher modes and power tests, publish the signed installer and ZIP, and verify the public 0.1.0.21 update and profile.
+
+### 85. USB and Bluetooth key events and battery
+
+The event-based guest probe observed all 25 expected key presses and releases, including Fn, Eject and the assigned modifiers. USB reported 61% and Bluetooth 82%. The test uses virtual QEMU devices. Evidence is in `build/vm/audit-0122/usb-input-after-fix.txt` and `build/vm/audit-0122-bt/bt-input-after-fix.txt`.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 85. Finish the switcher and power matrix and verify the lab release and public update. Keep the host pairing and defer Microsoft signing.

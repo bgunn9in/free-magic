@@ -126,10 +126,10 @@ def run(lab, mode):
         return
 
     require("status", "HID interrupt channel=1")
-    offset = guest("input")
+    offset = guest("input --slow-input")
     expect("FM_READY", offset)
     require("keys", "Sent keys")
-    expect("FM_INPUT KEYS=1 BATTERY=82", offset)
+    expect("FM_INPUT KEYS=1 BATTERY=82", offset, timeout=65)
     expect("FM_BT_QUERY=82", guest("battery-query"))
     require("accept", "OK: accept")
     expect(r"FM_CONTROLS SLEEP=1 NAME=0 RESET=0", guest("controls"))
