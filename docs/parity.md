@@ -418,3 +418,9 @@ The revised app checks paired endpoints by the same Bluetooth address after a re
 The public-update guest completed a clean reinstall from the released installer after removing the old package and restarting. The preflight found no installed app, filter service or Free Magic package in Driver Store. Setup returned 0. The app hash matched the public release, the retained profile matched the original, and the control probe succeeded. In the Bluetooth candidate, leaving the Windows confirmation unanswered also returned the actual unpaired state. The native wizard was able to recreate the virtual pair. Raw evidence is in the public guest serial transcript and `repair-timeout-outcome.png` in the Bluetooth guest.
 
 > Resume Free Magic from checkpoint 98. Check the remaining switch modes and the actual sign-in startup. Finish S4 on virtual Bluetooth and record the final host pairing check. Keep the 0.1.0.22 lab installer and channel available.
+
+### 99. Parallel Debug and Release localization tests
+
+A parallel run in the same CMake build tree exposed a shared report path. Debug and Release both opened localization-audit.tsv, and one run failed. CTest now passes a configuration-specific report path. Both full suites passed 6/6 on the next parallel run. The switcher regressions also passed in Windows PowerShell and PowerShell 7. The saved QEMU disks reopened after host maintenance, and the existing host A1843 Bluetooth HID device was healthy with the Magic Utilities services running.
+
+> Resume Free Magic from checkpoint 99. Finish the live switcher matrix, verify Free Magic actually starts after guest sign-in, and replay Bluetooth S4 through virtual key input and battery reporting. Preserve the host pairing and the public 0.1.0.22 installer.

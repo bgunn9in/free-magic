@@ -56,7 +56,7 @@ add_executable(free_magic_bluetooth_writes_test tests/bluetooth_writes_test.cpp)
 target_compile_features(free_magic_bluetooth_writes_test PRIVATE cxx_std_20)
 add_test(NAME bluetooth_control_writes COMMAND free_magic_bluetooth_writes_test)
 add_test(NAME settings_round_trip COMMAND free_magic_settings --self-test)
-add_test(NAME localized_controls_fit COMMAND free_magic_settings --layout-audit "${CMAKE_CURRENT_BINARY_DIR}/localization-audit.tsv")
+add_test(NAME localized_controls_fit COMMAND free_magic_settings --layout-audit "${CMAKE_CURRENT_BINARY_DIR}/localization-audit-$<CONFIG>.tsv")
 
 option(FREE_MAGIC_QEMU_TESTS "Build the guest-side A1843 acceptance probe" OFF)
 if(FREE_MAGIC_QEMU_TESTS)
