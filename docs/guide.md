@@ -2,7 +2,7 @@
 
 [Читать по-русски](guide.ru.md)
 
-Free Magic configures the Apple Magic Keyboard with Numeric Keypad (A1843) on Windows 11 x64. The same saved profile applies over Lightning USB and Bluetooth. The screenshots show the interface in the current source tree.
+Free Magic configures the Apple Magic Keyboard 2 with Numeric Keypad (A1843) on Windows 11 x64. The same saved profile applies over Lightning USB and Bluetooth. Free Magic also recognizes the compact A1644. It uses standard Windows keyboard input. The screenshots show the interface in the current source tree.
 
 ## Install and connect
 
@@ -12,7 +12,7 @@ Plug in a Lightning cable that carries data, or add the keyboard under **Windows
 
 ## Overview
 
-**Overview** shows which connection is active and whether the Free Magic filter responds. Click the battery reading to request an update. **Current profile** shows the saved modifier preset, the F1–F12 mode and the Fn + Space assignment. If Num Lock is off or Windows Mouse Keys is active, a message explains why the keypad behaves differently.
+**Overview** shows the keyboard model, active connection and filter status. Free Magic identifies the model by its USB or Bluetooth product ID. The ID does not identify the finish, so different colors of a model share the same display name. Click the battery reading to request an update. **Current profile** shows the saved modifier preset, the F1–F12 mode and the Fn + Space assignment. If Num Lock is off or Windows Mouse Keys is active, a message explains why the keypad behaves differently.
 
 ![Overview showing the Bluetooth connection, charge and current profile](images/overview-en.png)
 

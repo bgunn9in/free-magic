@@ -16,6 +16,7 @@
 #include "filter_client.h"
 #include "battery_alerts.h"
 #include "command_line.h"
+#include "keyboard_models.h"
 #include "resource.h"
 #include "settings_appearance.h"
 #include "settings_hints.h"
@@ -43,8 +44,6 @@ namespace free_magic {
 void runWindowsAction(DeviceAction action);
 bool enableNumLock();
 bool openBluetoothPairing();
-bool testDriverRecoveryTargets();
-Transport detectedA1843Transport();
 DWORD recoverA1843(bool reinstall);
 bool showShortcutTable(HWND parent, const Settings& settings, const std::array<std::wstring, 4>& apps);
 }
@@ -78,7 +77,7 @@ constexpr std::array update_intervals{0U, 1U, 7U, 30U, 2U};
 constexpr std::array update_labels{L"Только вручную", L"Ежедневно", L"Еженедельно", L"Ежемесячно", L"Каждые два дня"};
 static_assert(update_intervals.size() == maxUpdateSchedule + 1 && update_labels.size() == update_intervals.size());
 constexpr ULONGLONG filetime_day = 86400ULL * 10000000ULL;
-constexpr wchar_t default_device_name[] = L"A1843";
+constexpr wchar_t default_device_name[] = L"Apple Magic Keyboard 2";
 constexpr unsigned device_name_limit = 63;
 constexpr wchar_t magic_layouts_website[] = L"https://magicutilities.net/magic-keyboard/help/keyboard-layouts";
 constexpr wchar_t window_class[] = L"FreeMagicA1843Settings";
@@ -1071,7 +1070,7 @@ struct FilterSample {
     std::unique_ptr<FilterClient> client;
     std::unique_ptr<FilterClient> bluetooth;
     std::vector<DeviceStatus> devices;
-    Transport detected = Transport::unknown;
+    KeyboardPresence detected;
 };
 
 class WindowFilter {
@@ -1100,10 +1099,10 @@ public:
                     if (!current) current = std::make_unique<FilterClient>();
                     if (refresh) current->refresh();
                     auto devices = current->poll(profile);
-                    const auto transport = devices.empty()
-                        ? (refresh ? detectedA1843Transport() : previous) : Transport::unknown;
+                    const auto presence = devices.empty()
+                        ? (refresh ? detectedMagicKeyboard() : previous) : KeyboardPresence{};
                     auto wireless = current->duplicateBluetooth();
-                    done.set_value({std::move(current), std::move(wireless), std::move(devices), transport});
+                    done.set_value({std::move(current), std::move(wireless), std::move(devices), presence});
                 } catch (...) {
                     done.set_value({});
                 }
@@ -1123,7 +1122,7 @@ public:
         discard = pending.valid();
         client.reset();
         bluetooth.reset();
-        detected = Transport::unknown;
+        detected = {};
         refreshSoon();
     }
 
@@ -1131,7 +1130,7 @@ private:
     std::future<FilterSample> pending;
     std::unique_ptr<FilterClient> client;
     std::unique_ptr<FilterClient> bluetooth;
-    Transport detected = Transport::unknown;
+    KeyboardPresence detected;
     unsigned ticks = 0;
     bool discard = false;
 };
@@ -1362,6 +1361,7 @@ struct WindowState {
     HWND fn_emoji = nullptr;
     std::array<HWND, modifiableKeyCount> modifiers{};
     std::array<HWND, extended_labels.size()> extended{};
+    HWND modelLabel = nullptr;
     HWND connection = nullptr;
     HWND filterStatus = nullptr;
     HWND batteryButton = nullptr;
@@ -1384,6 +1384,7 @@ struct WindowState {
     Profile current;
     Profile advanced;
     LaunchPaths launchPaths;
+    const KeyboardModel* model = nullptr;
     std::wstring deviceName = default_device_name;
     bool savedDeviceName = false;
     unsigned long long checkedBluetoothName = 0;
@@ -1476,6 +1477,19 @@ struct WindowState {
             if (hasVisibleStyle != visible) ShowWindow(item.window, visible ? SW_SHOWNA : SW_HIDE);
         }
         RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+
+    void show_keyboard_model(HWND window, const KeyboardModel* next) {
+        if (model == next) return;
+        model = next;
+        const auto description = model ? std::wstring(tr(model->description)) + L" · " + model->number :
+            std::wstring(tr(L"Модель определяется при подключении"));
+        SetWindowTextW(modelLabel, description.c_str());
+        const bool canEdit = !model || model->hasFilter;
+        for (int id : {nav_keys_id, overview_edit_id, keymap_id}) {
+            EnableWindow(GetDlgItem(window, id), canEdit);
+        }
+        if (!canEdit && page == SettingsPage::keys) show_page(window, SettingsPage::overview);
     }
 
     bool scale_controls(HWND window, UINT dpi) {
@@ -2014,7 +2028,11 @@ struct WindowState {
             filter.request(current);
             return;
         }
-        std::wstring text = tr(L"Ожидание подключения ") + deviceName + L".";
+        show_keyboard_model(window, !sample ? nullptr :
+            sample->devices.empty() ? sample->detected.model : &a1843Keyboard);
+        const std::wstring keyboardName = model && model->hasFilter && savedDeviceName ? deviceName :
+            model ? model->number : default_device_name;
+        std::wstring text = tr(L"Ожидание подключения клавиатуры.");
         unsigned battery = unknownBattery;
         unsigned batteryFlags = 0;
         Transport transport = Transport::unknown;
@@ -2026,14 +2044,14 @@ struct WindowState {
             const auto wireless = std::ranges::find(devices, Transport::bluetooth, &DeviceStatus::transport);
             if (wired != devices.end()) {
                 transport = Transport::usb;
-                text = deviceName + tr(L" подключена по USB.");
+                text = keyboardName + tr(L" подключена по USB.");
                 wiredBattery.request(read_battery<false>, 15000);
                 const auto snapshot = wiredBattery.status.load();
                 battery = static_cast<unsigned>(snapshot & 0xff);
                 batteryFlags = static_cast<unsigned>((snapshot & batteryReadingMask) >> 8);
             } else if (wireless != devices.end()) {
                 transport = Transport::bluetooth;
-                text = deviceName + tr(L" подключена по Bluetooth.");
+                text = keyboardName + tr(L" подключена по Bluetooth.");
                 pairedAddress = wireless->bluetoothAddress;
                 battery = wireless->battery;
                 batteryFlags = wireless->batteryFlags;
@@ -2046,15 +2064,13 @@ struct WindowState {
                     }
                 }
             } else if (!devices.empty()) {
-                text = deviceName + tr(L" обнаружена. Ожидание входного отчёта.");
-            } else {
-                const auto detectedTransport = sample->detected;
-                if (detectedTransport != Transport::unknown) {
-                    text = std::wstring(tr(L"Windows обнаружила A1843")) + L" · " +
-                        (detectedTransport == Transport::usb ? L"USB" : L"Bluetooth");
-                    filterLabel = GetTickCount64() < filterRecoveryUntil ?
-                        L"Связь с драйвером восстанавливается после сна." : L"Фильтр Free Magic недоступен";
-                }
+                text = keyboardName + tr(L" обнаружена. Ожидание входного отчёта.");
+            } else if (model) {
+                text = std::wstring(tr(L"Windows обнаружила ")) + keyboardName + L" · " +
+                    (sample->detected.transport == Transport::usb ? L"USB" : L"Bluetooth");
+                filterLabel = !model->hasFilter ? L"Эта модель работает со штатным вводом Windows." :
+                    GetTickCount64() < filterRecoveryUntil ? L"Связь с драйвером восстанавливается после сна." :
+                    L"Фильтр Free Magic недоступен";
             }
             if (!devices.empty()) {
                 filterRecoveryUntil = 0;
@@ -2177,8 +2193,8 @@ struct WindowState {
         status = label(L"", 26, 622, 690, 30, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
 
         controlPage = SettingsPage::overview;
-        label(L"Magic Keyboard с цифровым блоком · A1843", 198, 91, 790, 25, nullptr, SettingsLabel::muted_card);
-        label(L"Magic Keyboard", 198, 120, 560, 44, appearance.title);
+        modelLabel = label(L"Модель определяется при подключении", 198, 91, 790, 25, nullptr, SettingsLabel::muted_card);
+        label(default_device_name, 198, 120, 560, 44, appearance.title);
         connection = label(L"", 198, 179, 545, 27, appearance.heading, SettingsLabel::connection, SS_NOPREFIX | SS_ENDELLIPSIS);
         filterStatus = label(L"", 198, 210, 545, 25, nullptr, SettingsLabel::device);
         batteryButton = button(L"Заряд —", refresh_battery_id, 756, 157, 248, 77, WS_DISABLED);
@@ -2308,7 +2324,13 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                     } else if (GetWindowTextW(child, text, ARRAYSIZE(text))) measure(text);
                     if (main && child == main->filterStatus) {
                         for (const auto label : {L"Фильтр Free Magic недоступен", L"Фильтр Free Magic активен",
-                                                 L"Связь с драйвером восстанавливается после сна."}) measure(tr(label));
+                                                 L"Связь с драйвером восстанавливается после сна.",
+                                                 L"Эта модель работает со штатным вводом Windows."}) measure(tr(label));
+                    }
+                    if (main && child == main->modelLabel) {
+                        for (const auto* model : keyboardModels) {
+                            measure((std::wstring(tr(model->description)) + L" · " + model->number).c_str());
+                        }
                     }
                     if (main && child == main->batteryButton) {
                         for (const auto label : {L" · полный", L" · зарядка"}) {
@@ -2343,6 +2365,18 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                         }
                     }
                 }
+                const auto keys = GetDlgItem(main, nav_keys_id);
+                state.show_keyboard_model(main, &a1843Keyboard);
+                const bool fullSizeEnabled = IsWindowEnabled(keys) != FALSE;
+                state.show_page(main, SettingsPage::keys);
+                state.show_keyboard_model(main, &a1644Keyboard);
+                if (!fullSizeEnabled || IsWindowEnabled(keys) || state.page != SettingsPage::overview) {
+                    fits = false;
+                    std::fwprintf(raw, L"%ls\t%u\tKeyboard model controls did not follow filter support\n",
+                        settingsLocales[i].tag.data(), dpi);
+                }
+                state.show_keyboard_model(main, nullptr);
+                if (!IsWindowEnabled(keys)) fits = false;
                 SendMessageW(state.fn_lock, BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(state.eject, CB_SETCURSEL, 2, 0);
                 RECT original{};
@@ -3202,7 +3236,7 @@ bool self_test() {
         swappedMapper.press(Key::fn, swapped->settings) != Action::keyboard(Key::insert)) {
         return false;
     }
-    return testDriverRecoveryTargets() && testSettingsStore() && testUpdateCheck() && testSettingsText();
+    return testKeyboardDeviceTargets() && testSettingsStore() && testUpdateCheck() && testSettingsText();
 }
 
 }  // namespace

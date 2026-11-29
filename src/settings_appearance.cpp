@@ -336,9 +336,9 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
             rounded(dc, marker, colors.link, colors.link, scale(3));
         }
         text.left += scale(14);
-        SetTextColor(dc, selected ? colors.link : colors.ink);
+        SetTextColor(dc, selected ? colors.link : enabled ? colors.ink : colors.muted);
     } else {
-        const bool primary = kind == SettingsButton::primary;
+        const bool primary = kind == SettingsButton::primary && enabled;
         FillRect(dc, &rect, kind == SettingsButton::card_action ? card : canvas);
         const auto fill = primary ? darkTheme ? activeDark : (pressed || hot ? accentPressed : accent)
             : pressed || hot ? colors.selection : colors.surface;

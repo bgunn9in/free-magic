@@ -11,6 +11,7 @@
 
 #include "device_control.h"
 #include "key_mapping.h"
+#include "keyboard_models.h"
 
 #include <algorithm>
 #include <array>
@@ -58,17 +59,39 @@ bool launchSystemApp(const wchar_t* name, bool windowsDirectory = false)
     return false;
 }
 
+bool startsWithDeviceId(std::wstring_view id, std::wstring_view prefix)
+{
+    return id.size() >= prefix.size() &&
+        CompareStringOrdinal(id.data(), static_cast<int>(prefix.size()), prefix.data(),
+                             static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL;
+}
+
 Transport a1843Transport(std::wstring_view id)
 {
     constexpr std::wstring_view usb = L"USB\\VID_05AC&PID_026C&MI_01\\";
     constexpr std::wstring_view bluetooth = L"BTHENUM\\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\\";
-    const auto matches = [id](std::wstring_view prefix) {
-        return id.size() > prefix.size() &&
-            CompareStringOrdinal(id.data(), static_cast<int>(prefix.size()), prefix.data(),
-                                 static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL;
-    };
-    if (matches(usb)) return Transport::usb;
-    return matches(bluetooth) ? Transport::bluetooth : Transport::unknown;
+    if (id.size() > usb.size() && startsWithDeviceId(id, usb)) return Transport::usb;
+    return id.size() > bluetooth.size() && startsWithDeviceId(id, bluetooth) ? Transport::bluetooth : Transport::unknown;
+}
+
+KeyboardPresence magicKeyboardFromId(std::wstring_view id)
+{
+    constexpr std::wstring_view usb = L"USB\\VID_05AC&PID_";
+    constexpr std::wstring_view bluetooth = L"BTHENUM\\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&";
+    const auto wired = startsWithDeviceId(id, usb);
+    if (!wired && !startsWithDeviceId(id, bluetooth)) return {};
+    id.remove_prefix(wired ? usb.size() : bluetooth.size());
+
+    for (const auto* model : keyboardModels) {
+        if (!startsWithDeviceId(id, model->productId)) continue;
+        const auto instance = id.substr(model->productId.size());
+        constexpr std::wstring_view usbInterface = L"&MI_01\\";
+        if ((instance.size() > 1 && instance.front() == L'\\') ||
+            (wired && instance.size() > usbInterface.size() && startsWithDeviceId(instance, usbInterface))) {
+            return {model, wired ? Transport::usb : Transport::bluetooth};
+        }
+    }
+    return {};
 }
 
 CONFIGRET presentDeviceIds(std::vector<wchar_t>& ids)
@@ -289,25 +312,38 @@ bool openBluetoothPairing()
     return launchSystemApp(L"DevicePairingWizard.exe");
 }
 
-bool testDriverRecoveryTargets()
+bool testKeyboardDeviceTargets()
 {
     return a1843Transport(L"usb\\VID_05AC&PID_026C&MI_01\\1") == Transport::usb &&
         a1843Transport(L"BTHENUM\\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004C_PID&026C\\2") == Transport::bluetooth &&
         a1843Transport(L"USB\\VID_05AC&PID_026C&MI_00\\1") == Transport::unknown &&
         a1843Transport(L"USB\\VID_05AC&PID_026C&MI_010\\1") == Transport::unknown &&
-        a1843Transport(L"BTHENUM\\Dev_02FA00000006\\1") == Transport::unknown;
+        a1843Transport(L"BTHENUM\\Dev_02FA00000006\\1") == Transport::unknown &&
+        a1843Transport(L"USB\\VID_05AC&PID_0267&MI_01\\1") == Transport::unknown &&
+        magicKeyboardFromId(L"usb\\vid_05ac&pid_026c\\1").model == &a1843Keyboard &&
+        magicKeyboardFromId(L"BTHENUM\\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\\2").model == &a1843Keyboard &&
+        magicKeyboardFromId(L"USB\\VID_05AC&PID_0267&MI_01\\1").model == &a1644Keyboard &&
+        magicKeyboardFromId(L"BTHENUM\\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004C_PID&0267\\2").model == &a1644Keyboard &&
+        !magicKeyboardFromId(L"USB\\VID_05AC&PID_0265\\1").model &&
+        !magicKeyboardFromId(L"USB\\VID_05AC&PID_026C1\\1").model &&
+        !magicKeyboardFromId(L"USB\\VID_05AC&PID_026C&MI_010\\1").model &&
+        !magicKeyboardFromId(L"USB\\VID_1234&PID_026C\\1").model &&
+        !magicKeyboardFromId(L"BTHENUM\\{00001200-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\\2").model;
 }
 
-Transport detectedA1843Transport()
+KeyboardPresence detectedMagicKeyboard()
 {
     std::vector<wchar_t> ids;
-    if (presentDeviceIds(ids) != CR_SUCCESS) return Transport::unknown;
-
-    Transport detected = Transport::unknown;
+    if (presentDeviceIds(ids) != CR_SUCCESS) return {};
+    KeyboardPresence detected;
     for (const auto* id = ids.data(); *id; id += wcslen(id) + 1) {
-        const auto transport = a1843Transport(id);
-        if (transport == Transport::usb) return transport;
-        if (transport == Transport::bluetooth) detected = transport;
+        const auto candidate = magicKeyboardFromId(id);
+        if (!candidate.model) continue;
+        if (candidate.transport == Transport::usb && candidate.model->hasFilter) return candidate;
+        if (!detected.model || (candidate.transport == Transport::usb && detected.transport != Transport::usb) ||
+            (candidate.transport == detected.transport && candidate.model->hasFilter && !detected.model->hasFilter)) {
+            detected = candidate;
+        }
     }
     return detected;
 }

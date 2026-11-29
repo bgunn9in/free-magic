@@ -532,3 +532,11 @@ The light theme uses cool blue-gray surfaces, mint selection and blue keyboard f
 Debug and Release builds passed all six CTests each. The guides show the light theme in both languages and the 16-pixel tray icon on both backgrounds. The installed application and Bluetooth pairing were left in place. [English guide](guide.md) · [Russian guide](guide.ru.md)
 
 > Resume Free Magic from checkpoint 115. Try the WINTERMUTE build on the test stand. Verify theme switching, real hover hints, modifier persistence and the tray menu on light and dark Windows desktops at 100% and 150%. Preserve the working A1843 Bluetooth pair.
+
+### 116. Apple Magic Keyboard 2 identified by product ID
+
+Overview now shows Apple Magic Keyboard 2 and the detected variant. Windows reported Bluetooth PID `026C` for the physical A1843 with Numeric Keypad. The same model matches USB `05AC:026C`. The model table also recognizes the compact A1644 by PID `0267` on USB and Bluetooth. That model uses standard Windows input. Free Magic driver features are currently available for A1843. A finish has no separate label when it uses the same product ID. [Apple A1843 guide](https://www.apple.com/recycling/recycler-guides/pdf/products/accessories/Magic_Keyboard_with_Numeric_Keypad_Recycler_Guide_English.pdf) · [Apple A1644 guide](https://www.apple.com/recycling/recycler-guides/pdf/products/accessories/Magic_Keyboard_Recycler_Guide_English.pdf) · [HID product IDs](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-ids.h)
+
+The read-only probe recognized A1843 on the working Bluetooth pair. Tests covered both transport formats for each model, unmatched IDs, A1843-only recovery targets and the model-dependent Keys controls at three DPIs in both languages. Debug and Release each passed all six CTests. The A1644 cases used fixtures.
+
+> Resume Free Magic from checkpoint 116. Verify the new model name and the WINTERMUTE theme and tray on the test stand. If a physical A1644 is available, capture its USB and Bluetooth HID descriptors and check model detection before enabling any filter features. Preserve the working A1843 Bluetooth pair.
