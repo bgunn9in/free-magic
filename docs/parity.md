@@ -482,3 +482,9 @@ The isolated startup operation succeeded. The USB guest then exposed two residua
 The Bluetooth guest enabled Free Magic from the final switcher files mounted on a read-only CD. It confirmed that the source installer was read-only, completed profile exchange, registered sign-in startup and exited 0. The profile was unchanged and no staged setup file remained. FM_BT_READONLY_STAGE_CLEANUP_OK is in the Bluetooth guest serial transcript. Both Windows CI jobs passed on b713ebe.
 
 > Resume Free Magic from checkpoint 108. Fetch the final public ZIP anonymously and open its CMD menu. Confirm the USB reactivation and profile, record the remaining vendor limitation and check the final Actions run.
+
+### 109. Final public ZIP passed anonymous download and launch
+
+The public 0.1.0.22 ZIP now contains both rollback and read-only media fixes. SHA-256 is 85f5be26a5ddcd5367a47decd140097f36ad16098b2d4cc750f4e2bd8d13b855. Anonymous downloads of the ZIP, signed installer and certificate matched the published checksums. The Bluetooth guest verified the ZIP hash again, extracted it to Free Magic Final Public ZIP and opened the five-action CMD menu. The screenshot is public-final-download-menu.png in the Bluetooth guest evidence. The installer and public lab manifest remain the ones used for the .21 to .22 update.
+
+> Resume Free Magic from checkpoint 109. Record the final USB FreeMagic activation, then check CI and leave the saved guests and host pair intact. Physical A1843 acceptance and Microsoft signing remain separate tasks.
