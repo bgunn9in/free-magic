@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "../../src/command_line.h"
+
 namespace fs = std::filesystem;
 
 static bool test_signing_active()
@@ -89,7 +91,7 @@ static DWORD install(const fs::path& stage, const fs::path& logPath)
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
 {
-    const bool quiet = std::wstring_view(arguments) == L"--quiet";
+    const bool quiet = free_magic::trim_command_line(arguments) == L"--quiet";
     if (!test_signing_active()) {
         if (!quiet) MessageBoxW(nullptr, L"Use this installer in a Windows test system with test signing enabled "
             L"and memory integrity off.", L"Free Magic lab setup", MB_OK | MB_ICONINFORMATION);

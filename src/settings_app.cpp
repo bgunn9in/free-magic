@@ -14,6 +14,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include "filter_client.h"
 #include "battery_alerts.h"
+#include "command_line.h"
 #include "resource.h"
 #include "settings_appearance.h"
 #include "settings_store.h"
@@ -2848,6 +2849,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 }
 
 bool self_test() {
+    static_assert(trim_command_line(L"--driver-check ") == L"--driver-check");
+    static_assert(trim_command_line(L" \t--quiet \t") == L"--quiet");
+    static_assert(trim_command_line(L" \t").empty());
+    static_assert(trim_command_line(L"--layout-audit \"a b.tsv\" ") == L"--layout-audit \"a b.tsv\"");
     auto manualOnly = decode_update_options(L"", L"https://example.com/updates");
     manualOnly.schedule = 0;
     UpdateRequest outstanding{update_feed(manualOnly), {}, false};
@@ -2982,7 +2987,7 @@ bool self_test() {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show) {
-    const std::wstring_view arguments(command_line);
+    const auto arguments = trim_command_line(command_line);
     constexpr std::wstring_view audit = L"--layout-audit ";
     if (arguments.starts_with(audit)) {
         int count = 0;
@@ -2991,13 +2996,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
         if (parsed) LocalFree(parsed);
         return passed ? 0 : 1;
     }
-    if (std::wstring_view(command_line) == L"--restart-a1843" || std::wstring_view(command_line) == L"--reinstall-a1843") {
-        return static_cast<int>(recoverA1843(std::wstring_view(command_line) == L"--reinstall-a1843"));
+    if (arguments == L"--restart-a1843" || arguments == L"--reinstall-a1843") {
+        return static_cast<int>(recoverA1843(arguments == L"--reinstall-a1843"));
     }
-    if (std::wstring_view(command_line) == L"--self-test") {
+    if (arguments == L"--self-test") {
         return self_test() ? 0 : 1;
     }
-    if (std::wstring_view(command_line) == L"--driver-check") {
+    if (arguments == L"--driver-check") {
         FilterClient filter;
         filter.refresh();
         return filter.poll(Profile{}).empty() ? 1 : 0;
@@ -3051,9 +3056,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
     const auto height = bounds.bottom - bounds.top;
     const int x = have_work_area ? work_area.left + std::max(0L, (work_area.right - work_area.left - width) / 2) : CW_USEDEFAULT;
     const int y = have_work_area ? work_area.top + std::max(0L, (work_area.bottom - work_area.top - height) / 2) : CW_USEDEFAULT;
-    const std::wstring_view command(command_line);
-    const bool launchHidden = command == L"--tray" || (command != L"--open" &&
-        boolean_preference(start_minimized_value, command == L"--startup"));
+    const bool launchHidden = arguments == L"--tray" || (arguments != L"--open" &&
+        boolean_preference(start_minimized_value, arguments == L"--startup"));
     HWND splash = nullptr;
     if (!launchHidden && have_work_area && boolean_preference(splash_value, false)) {
         const auto splashWidth = state.scale(340);

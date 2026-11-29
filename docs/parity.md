@@ -308,3 +308,21 @@ Debug and Release passed six CTests and the updater cleanup test. Both Windows C
 The CMD launcher opened the menu from `%LOCALAPPDATA%\Free Magic Audit` in QEMU. Choosing Disable Free Magic requested UAC. Cancelling left the guest driver running. Windows PowerShell wrapped error 1223 and displayed a stack trace. The switcher now recognises the nested code. The regression tests wrapped cancellation and a distinct access-denied error. The Bluetooth guest showed the signed installer's pinned test publisher in UAC.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 80. Recheck the cancellation message in QEMU. Verify the switcher after consent, record the installed package and profile exchange, and complete the guest and public release checks.
+
+### 81. Control-interface timeout and rollback in QEMU
+
+An elevated CMD switch on virtual USB and a direct install on virtual Bluetooth both reached PnP installation. Windows staged the new driver, but the installer did not receive a completed profile probe within 10 seconds. Setup deleted the new package and rescanned for the previous one. The USB guest still reported 0.1.0.21, and the Bluetooth guest displayed an 82% charge again. The USB transcript and Bluetooth installer log are under `build/vm/audit-0122*`. A separate WHPX overlay reported an XSAVE error and a guest reset, captured in its QMP and CPU logs. The next signed candidate allows 30 seconds for the probe and uses the same rollback on failure. The lab feed remains on 0.1.0.21.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 81. Collect the result of the 30-second replay in the isolated TCG Bluetooth guest. If it still times out, trace process start, interface discovery, handle open and the profile request separately before changing the release. Complete the switcher matrix and public update after the signed package passes.
+
+### 82. Profile probe on the restored Bluetooth stack
+
+The 30-second retry also timed out and rolled back to the Bluetooth guest's 0.1.0.18 baseline. The instrumented probe then returned 0 on that restored stack with the application closed. The trace build records the process arguments, interface discovery, handle open, exchange and handle close. It is separate from the production candidate. The next comparison uses the trace build with a connected virtual Bluetooth keyboard and the regular installer with the USB fixture detached.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 82. Collect the installer and probe logs from both overlays. Fix the measured cause of the attached-device timeout and repeat the install. Then run the remaining virtual acceptance tests and release verification.
+
+### 83. Installer probe timeout traced to command-line whitespace
+
+The QEMU trace recorded `--driver-check ` with a trailing space in the process started by Windows PowerShell. The process opened the settings window and exchanged profiles in the normal poll loop. The separately launched probe completed the exchange in 78 ms. Both executables now trim surrounding command-line whitespace, including for the installer's `--quiet` switch. The probe keeps its original ten-second limit. The signed candidate installed as 0.1.0.22 with the USB device detached. The first USB input run reached the control interface but missed F14, and the runner detached the fixture before the guest finished its battery check. The runner now allows the guest to finish.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 83. Install the whitespace fix with both virtual transports attached in their respective guests. Repeat the input, battery, switcher and power tests before publishing and exercising the public update.

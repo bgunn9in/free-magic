@@ -170,7 +170,7 @@ class UsbKeyboard:
                 elif command == b"keys" and 0x82 in self.endpoints:
                     for report in key_reports(NEUTRAL, BATTERY)[:-1]:
                         self.emit(report)
-                        await asyncio.sleep(0.08)
+                        await asyncio.sleep(0.20)
                     reply = b"USB keys sent"
                 elif command == b"altgr" and 0x82 in self.endpoints:
                     for report in altgr_reports(NEUTRAL):

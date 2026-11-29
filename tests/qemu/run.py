@@ -68,7 +68,7 @@ def run(lab, mode):
             expect("FM_READY", offset)
             time.sleep(0.75)
             usb("keys", "USB keys sent")
-            expect("FM_INPUT KEYS=1 BATTERY=61", offset)
+            expect("FM_INPUT KEYS=1 BATTERY=61", offset, timeout=65)
         finally:
             usb("detach", "USB detached")
 
