@@ -564,3 +564,11 @@ In an isolated Windows 11 QEMU layer, the virtual Bluetooth A1843 sent Left Opti
 The guest executable matched the build verified at checkpoint 118. The host's physical Bluetooth A1843 instance remained OK and both the instance and installed executable hashes matched before and after. Evidence is in `build/vm/modifier-118/result.json`, `serial.log`, `option-after-restart.png`, `host-before.json` and `host-after.json`.
 
 > Resume Free Magic from checkpoint 119. Repeat the modifier save, app restart and Raw Input check with the virtual USB A1843. Verify that reconnecting the virtual keyboard applies the saved assignment. Preserve the host's physical A1843 Bluetooth pair.
+
+### 120. USB modifier remap verified after restart and reconnect
+
+In an isolated Windows 11 QEMU layer, the virtual USB A1843 (`05AC:026C`, interface `MI_01`) generated Left Alt down and up from physical Left Option. After saving Left Option → Ctrl in the WINTERMUTE editor, Windows Raw Input recorded Left Ctrl down and up. The tray restart loaded the same registry profile in a new Free Magic process and produced the same input.
+
+The USB fixture then detached and reattached while that process stayed up. Windows Raw Input showed the A1843 device count drop from one to zero and return to one. Free Magic showed the USB connection and active filter again. The first test press and release after the reconnect produced Left Ctrl from the same HID path. The profile remained byte-for-byte identical, and the editor still showed the saved assignment. The host Bluetooth instance and installed executable hashes matched before and after. Evidence is in `build/vm/modifier-119-usb/result.json`, `serial.log`, `usb-detached.png`, `usb-reconnected.png` and `option-after-reconnect.png`.
+
+> Resume Free Magic from checkpoint 120. Use the virtual USB and Bluetooth fixtures to switch transports in both directions with the same saved modifier assignment. Verify the first key press and release after each switch. Preserve the physical A1843 Bluetooth pair on the host.
