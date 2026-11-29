@@ -33,6 +33,7 @@
 #include <span>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace free_magic {
@@ -769,11 +770,30 @@ INT_PTR CALLBACK updates_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
     return FALSE;
 }
 
+struct UpdateRequest {
+    std::wstring feed;
+    std::wstring pending;
+    bool showResult = false;
+
+    void queue(const std::wstring& selected, bool manual) {
+        if (!manual) return;
+        if (selected == feed) {
+            showResult = true;
+            pending.clear();
+        } else {
+            pending = selected;
+        }
+    }
+
+    bool takePending(std::wstring_view selected) {
+        return std::exchange(pending, {}) == selected && !selected.empty();
+    }
+};
+
 struct ApplicationUpdates {
     UpdateOptions options;
     ULONGLONG lastCheck = 0;
-    bool showResult = false;
-    std::wstring requestFeed;
+    UpdateRequest requested;
     std::future<UpdateRelease> request;
     std::future<std::unique_ptr<UpdateInstaller>> download;
 
@@ -818,17 +838,16 @@ struct ApplicationUpdates {
             return;
         }
         if (request.valid()) {
-            showResult |= manual;
+            requested.queue(feed, manual);
             return;
         }
-        showResult = manual;
-        requestFeed = feed;
+        requested = {feed, {}, manual};
         lastCheck = battery_clock();
         preferences().write(last_update_value, REG_BINARY, &lastCheck, sizeof(lastCheck));
         std::promise<UpdateRelease> finished;
         request = finished.get_future();
         try {
-            std::thread([feed = requestFeed, done = std::move(finished)]() mutable {
+            std::thread([feed, done = std::move(finished)]() mutable {
                 try {
                     done.set_value(check_update(feed));
                 } catch (...) {
@@ -853,26 +872,31 @@ struct ApplicationUpdates {
         if (request.valid()) {
             if (request.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
             const auto release = request.get();
-            if (requestFeed != update_feed(options)) return;
+            const auto selected = update_feed(options);
+            if (requested.takePending(selected)) {
+                start(window, true);
+                return;
+            }
+            if (requested.feed != selected) return;
             if (release.version.empty()) {
-                if (showResult) MessageBoxW(window, tr(L"Канал обновлений недоступен или вернул неверные данные."),
+                if (requested.showResult) MessageBoxW(window, tr(L"Канал обновлений недоступен или вернул неверные данные."),
                                             L"Free Magic", MB_OK | MB_ICONWARNING);
                 return;
             }
             if (release.version == L"0.0.0.0") {
-                if (showResult) MessageBoxW(window, tr(L"В этом канале пока нет выпусков."),
+                if (requested.showResult) MessageBoxW(window, tr(L"В этом канале пока нет выпусков."),
                                             L"Free Magic", MB_OK | MB_ICONINFORMATION);
                 return;
             }
             if (!newer_release(release.version, FREE_MAGIC_VERSION)) {
-                if (showResult) MessageBoxW(window, tr(L"Установлена актуальная версия Free Magic."),
+                if (requested.showResult) MessageBoxW(window, tr(L"Установлена актуальная версия Free Magic."),
                                             L"Free Magic", MB_OK | MB_ICONINFORMATION);
                 return;
             }
             const auto skipValue = skip_update_values[static_cast<unsigned>(options.channel)];
             wchar_t skipped[32]{};
             DWORD size = sizeof(skipped);
-            if (!showResult && preferences().read(skipValue, RRF_RT_REG_SZ, skipped, &size) == ERROR_SUCCESS &&
+            if (!requested.showResult && preferences().read(skipValue, RRF_RT_REG_SZ, skipped, &size) == ERROR_SUCCESS &&
                 release.version == skipped) return;
             const auto message = tr(L"Доступна Free Magic ") + release.version + L".";
             const bool official = options.channel != UpdateChannel::custom && options.address == FREE_MAGIC_RELEASE_BASE;
@@ -994,20 +1018,95 @@ namespace bt = winrt::Windows::Devices::Bluetooth;
 namespace de = winrt::Windows::Devices::Enumeration;
 namespace wf = winrt::Windows::Foundation;
 
+struct FilterSample {
+    std::unique_ptr<FilterClient> client;
+    std::unique_ptr<FilterClient> bluetooth;
+    std::vector<DeviceStatus> devices;
+    Transport detected = Transport::unknown;
+};
+
+class WindowFilter {
+public:
+    std::optional<FilterSample> collect() {
+        if (!pending.valid() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return std::nullopt;
+        }
+        auto sample = pending.get();
+        if (std::exchange(discard, false)) return std::nullopt;
+        client = std::move(sample.client);
+        bluetooth = std::move(sample.bluetooth);
+        detected = sample.detected;
+        return sample;
+    }
+
+    void request(Profile profile) {
+        if (pending.valid()) return;
+        std::promise<FilterSample> done;
+        pending = done.get_future();
+        const bool refresh = ticks++ % 8 == 0;
+        try {
+            std::thread([current = std::move(client), profile, refresh, previous = detected,
+                         done = std::move(done)]() mutable {
+                try {
+                    if (!current) current = std::make_unique<FilterClient>();
+                    if (refresh) current->refresh();
+                    auto devices = current->poll(profile);
+                    const auto transport = devices.empty()
+                        ? (refresh ? detectedA1843Transport() : previous) : Transport::unknown;
+                    auto wireless = current->duplicateBluetooth();
+                    done.set_value({std::move(current), std::move(wireless), std::move(devices), transport});
+                } catch (...) {
+                    done.set_value({});
+                }
+            }).detach();
+        } catch (...) {
+            pending = {};
+            refreshSoon();
+        }
+    }
+
+    void refreshSoon() { ticks = 0; }
+    bool canControlBluetooth() const { return bluetooth != nullptr; }
+    std::unique_ptr<FilterClient> duplicateBluetooth() const {
+        return bluetooth ? bluetooth->duplicateBluetooth() : nullptr;
+    }
+    void close() {
+        discard = pending.valid();
+        client.reset();
+        bluetooth.reset();
+        detected = Transport::unknown;
+        refreshSoon();
+    }
+
+private:
+    std::future<FilterSample> pending;
+    std::unique_ptr<FilterClient> client;
+    std::unique_ptr<FilterClient> bluetooth;
+    Transport detected = Transport::unknown;
+    unsigned ticks = 0;
+    bool discard = false;
+};
+
 struct BluetoothRepair {
-    enum class Stage { idle, checking, removing, finding, pairing, connecting };
+    enum class Stage { idle, checking, removing, finding, pairing, connecting, reconciling };
     Stage stage = Stage::idle;
     unsigned long long address = 0;
     wf::IAsyncInfo operation = nullptr;
     ULONGLONG deadline = 0;
     ULONGLONG retryAt = 0;
+    bool repair = false;
+    bool expectedPair = false;
 
     bool active() const { return stage != Stage::idle; }
 
-    wf::IAsyncInfo find(bool connected) const {
-        const auto selector = bt::BluetoothDevice::GetDeviceSelectorFromBluetoothAddress(address) + L" AND " +
-            (connected ? bt::BluetoothDevice::GetDeviceSelectorFromConnectionStatus(bt::BluetoothConnectionStatus::Connected) :
-                         bt::BluetoothDevice::GetDeviceSelectorFromPairingState(false));
+    wf::IAsyncInfo find(Stage next) const {
+        auto selector = bt::BluetoothDevice::GetDeviceSelectorFromBluetoothAddress(address);
+        if (next == Stage::checking && repair) {
+            selector = selector + L" AND " +
+                bt::BluetoothDevice::GetDeviceSelectorFromConnectionStatus(bt::BluetoothConnectionStatus::Connected);
+        } else if (next == Stage::finding) {
+            selector = selector + L" AND " + bt::BluetoothDevice::GetDeviceSelectorFromPairingState(false);
+        }
         return de::DeviceInformation::FindAllAsync(selector, winrt::single_threaded_vector<winrt::hstring>(),
             de::DeviceInformationKind::AssociationEndpoint).as<wf::IAsyncInfo>();
     }
@@ -1018,10 +1117,11 @@ struct BluetoothRepair {
         SetWindowTextW(status, text);
     }
 
-    void start(HWND status, unsigned long long target) {
+    void start(HWND status, unsigned long long target, bool again = true) {
         address = target;
+        repair = again;
         try {
-            operation = find(true);
+            operation = find(Stage::checking);
             stage = Stage::checking;
             deadline = GetTickCount64() + 20000;
             SetWindowTextW(status, tr(L"Проверка активного сопряжения A1843…"));
@@ -1030,7 +1130,47 @@ struct BluetoothRepair {
         }
     }
 
-    void poll(HWND status, unsigned long long activeAddress, FilterClient& filter) {
+    void cancel() {
+        try {
+            if (operation && operation.Status() == wf::AsyncStatus::Started) operation.Cancel();
+        } catch (const winrt::hresult_error&) {}
+        operation = nullptr;
+    }
+
+    void reconcile(HWND status, ULONGLONG now) {
+        expectedPair = stage == Stage::pairing;
+        cancel();
+        try {
+            operation = find(Stage::reconciling);
+            stage = Stage::reconciling;
+            deadline = now + 10000;
+            SetWindowTextW(status, tr(L"Проверка активного сопряжения A1843…"));
+        } catch (const winrt::hresult_error&) {
+            finish(status, tr(L"Windows не смогла проверить сопряжение A1843."));
+        }
+    }
+
+    void removed(HWND status, WindowFilter& filter, ULONGLONG now) {
+        filter.close();
+        if (!repair) {
+            finish(status, tr(L"A1843 не сопряжена. Добавьте её через «Сопряжение Bluetooth…»."));
+            return;
+        }
+        operation = nullptr;
+        stage = Stage::finding;
+        retryAt = now;
+        deadline = now + 45000;
+        SetWindowTextW(status, tr(L"Сопряжение удалено. Поиск той же A1843 по Bluetooth…"));
+    }
+
+    void paired(HWND status, ULONGLONG now) {
+        operation = nullptr;
+        stage = Stage::connecting;
+        deadline = now + 20000;
+        SetWindowTextW(status, tr(L"A1843 сопряжена. Ожидание подключения. При необходимости нажмите клавишу."));
+    }
+
+    void poll(HWND status, unsigned long long activeAddress, WindowFilter& filter) {
         if (!active()) return;
         const auto now = GetTickCount64();
         try {
@@ -1042,30 +1182,57 @@ struct BluetoothRepair {
                 }
                 return;
             }
-            if ((stage == Stage::checking || stage == Stage::finding) && now >= deadline) {
-                if (operation && operation.Status() == wf::AsyncStatus::Started) operation.Cancel();
-                finish(status, stage == Stage::checking ? tr(L"Windows не подтвердила активное сопряжение A1843.") :
-                    tr(L"Сопряжение удалено. A1843 не найдена. Добавьте её через «Сопряжение Bluetooth…»."));
+            if (now >= deadline) {
+                if (stage == Stage::removing || stage == Stage::pairing) {
+                    reconcile(status, now);
+                } else {
+                    cancel();
+                    finish(status, stage == Stage::finding ?
+                        tr(L"Сопряжение удалено. A1843 не найдена. Добавьте её через «Сопряжение Bluetooth…».") :
+                        tr(L"Windows не смогла проверить сопряжение A1843."));
+                }
                 return;
             }
             if (stage == Stage::finding && !operation) {
-                if (now >= retryAt) operation = find(false);
+                if (now >= retryAt) operation = find(Stage::finding);
                 return;
             }
             if (operation.Status() == wf::AsyncStatus::Started) return;
-            if (stage == Stage::checking || stage == Stage::finding) {
+            if (stage == Stage::checking || stage == Stage::finding || stage == Stage::reconciling) {
                 const auto devices = operation.as<wf::IAsyncOperation<de::DeviceInformationCollection>>().GetResults();
+                de::DeviceInformation pairedDevice{nullptr};
+                for (const auto& device : devices) {
+                    if (device.Pairing().IsPaired()) {
+                        pairedDevice = device;
+                        break;
+                    }
+                }
+                const bool isPaired = static_cast<bool>(pairedDevice);
+                if (stage == Stage::reconciling) {
+                    if (expectedPair && isPaired) paired(status, now);
+                    else if (!expectedPair && !isPaired) removed(status, filter, now);
+                    else finish(status, isPaired ?
+                        tr(L"Windows не удалила сопряжение. Проверьте A1843 в настройках Bluetooth Windows.") :
+                        tr(L"A1843 не сопряжена. Добавьте её через «Сопряжение Bluetooth…»."));
+                    return;
+                }
                 if (stage == Stage::checking) {
-                    if (activeAddress != address || devices.Size() != 1 || !devices.GetAt(0).Pairing().IsPaired()) {
+                    if (repair && (activeAddress != address || !isPaired)) {
                         finish(status, tr(L"Для повторного сопряжения нужна активная A1843 по Bluetooth."));
                         return;
                     }
-                    operation = devices.GetAt(0).Pairing().UnpairAsync().as<wf::IAsyncInfo>();
+                    if (!isPaired) {
+                        removed(status, filter, now);
+                        return;
+                    }
                     stage = Stage::removing;
+                    deadline = now + 20000;
+                    operation = pairedDevice.Pairing().UnpairAsync().as<wf::IAsyncInfo>();
                     SetWindowTextW(status, tr(L"Windows удаляет сопряжение A1843…"));
                 } else if (devices.Size() == 1 && devices.GetAt(0).Pairing().CanPair()) {
-                    operation = devices.GetAt(0).Pairing().PairAsync().as<wf::IAsyncInfo>();
                     stage = Stage::pairing;
+                    deadline = now + 60000;
+                    operation = devices.GetAt(0).Pairing().PairAsync().as<wf::IAsyncInfo>();
                     SetWindowTextW(status, tr(L"Windows сопрягает A1843. Если появится код, введите его на A1843 и нажмите Enter."));
                 } else {
                     operation = nullptr;
@@ -1075,29 +1242,23 @@ struct BluetoothRepair {
                 const auto result = operation.as<wf::IAsyncOperation<de::DeviceUnpairingResult>>().GetResults().Status();
                 if (result != de::DeviceUnpairingResultStatus::Unpaired &&
                     result != de::DeviceUnpairingResultStatus::AlreadyUnpaired) {
-                    finish(status, tr(L"Windows не удалила сопряжение. Проверьте A1843 в настройках Bluetooth Windows."));
+                    reconcile(status, now);
                     return;
                 }
-                filter.close();
-                operation = nullptr;
-                stage = Stage::finding;
-                retryAt = now;
-                deadline = now + 45000;
-                SetWindowTextW(status, tr(L"Сопряжение удалено. Поиск той же A1843 по Bluetooth…"));
+                removed(status, filter, now);
             } else if (stage == Stage::pairing) {
                 const auto result = operation.as<wf::IAsyncOperation<de::DevicePairingResult>>().GetResults().Status();
                 if (result != de::DevicePairingResultStatus::Paired && result != de::DevicePairingResultStatus::AlreadyPaired) {
-                    const auto text = tr(L"Windows не сопрягла A1843 (код ") + std::to_wstring(static_cast<int>(result)) +
-                        tr(L"). Используйте «Сопряжение Bluetooth…».");
-                    finish(status, text.c_str());
+                    reconcile(status, now);
                     return;
                 }
-                operation = nullptr;
-                stage = Stage::connecting;
-                deadline = now + 20000;
-                SetWindowTextW(status, tr(L"A1843 сопряжена. Ожидание подключения. При необходимости нажмите клавишу."));
+                paired(status, now);
             }
         } catch (const winrt::hresult_error& error) {
+            if (stage == Stage::removing || stage == Stage::pairing) {
+                reconcile(status, now);
+                return;
+            }
             const std::wstring guidance = stage == Stage::checking || stage == Stage::removing ?
                 tr(L"Проверьте A1843 в настройках Bluetooth Windows.") : tr(L"Используйте «Сопряжение Bluetooth…».");
             const auto text = tr(L"Ошибка Bluetooth Windows (") + std::to_wstring(error.code().value) + L"). " + guidance;
@@ -1106,13 +1267,13 @@ struct BluetoothRepair {
     }
 };
 
-enum class BluetoothOperation { quietSuspend, suspend, rename, reset, unpair };
+enum class BluetoothOperation { quietSuspend, suspend, rename, reset };
 
 struct BluetoothResult {
     BluetoothOperation operation;
     DWORD deviceStatus = ERROR_SUCCESS;
     DWORD windowsStatus = ERROR_SUCCESS;
-    bool refreshRequested = false;
+    unsigned long long address = 0;
 };
 
 struct WindowState {
@@ -1165,14 +1326,12 @@ struct WindowState {
     bool modernStandby = false;
     HPOWERNOTIFY displayNotification = nullptr;
     HPOWERNOTIFY powerNotification = nullptr;
-    FilterClient filter;
+    WindowFilter filter;
     BluetoothRepair bluetoothRepair;
     std::future<BluetoothResult> bluetoothOperation;
     DWORD sessionId = 0;
     unsigned long long pairedAddress = 0;
-    unsigned ticks = 0;
     Transport connectionTransport = Transport::unknown;
-    Transport detectedTransport = Transport::unknown;
     ULONGLONG filterRecoveryUntil = 0;
     NOTIFYICONDATAW icon{};
     UINT taskbarCreated = 0;
@@ -1504,7 +1663,6 @@ struct WindowState {
         launch.nShow = SW_HIDE;
         startingDriverRecovery = true;
         filter.close();
-        ticks = 0;
         if (!path.empty() && ShellExecuteExW(&launch) && launch.hProcess) {
             driverRecovery = launch.hProcess;
             SetWindowTextW(status, reinstall ? tr(L"Windows переустанавливает узел A1843…") : tr(L"Windows перезапускает драйвер A1843…"));
@@ -1611,8 +1769,8 @@ struct WindowState {
     bool start_bluetooth(BluetoothOperation operation, BluetoothRename target = {}) {
         if (bluetooth_busy()) return false;
         try {
-            auto bluetooth = operation == BluetoothOperation::unpair ? nullptr : filter.duplicateBluetooth();
-            if (!bluetooth && operation != BluetoothOperation::unpair) return false;
+            auto bluetooth = filter.duplicateBluetooth();
+            if (!bluetooth) return false;
             auto name = operation == BluetoothOperation::rename ? deviceName : std::wstring{};
             std::promise<BluetoothResult> finished;
             bluetoothOperation = finished.get_future();
@@ -1631,19 +1789,12 @@ struct WindowState {
                         device.Address.ullLong = target.address;
                         lstrcpynW(device.szName, name.c_str(), ARRAYSIZE(device.szName));
                         result.windowsStatus = BluetoothUpdateDeviceRecord(&device);
-                        result.refreshRequested = bluetooth->suspendBluetooth();
                     }
                     break;
                 case BluetoothOperation::reset:
+                    result.address = target.address;
                     result.deviceStatus = bluetooth->resetBluetooth(target.address);
-                    if (result.deviceStatus != ERROR_SUCCESS) break;
-                    [[fallthrough]];
-                case BluetoothOperation::unpair: {
-                    BLUETOOTH_ADDRESS device{};
-                    device.ullLong = target.address;
-                    result.windowsStatus = BluetoothRemoveDevice(&device);
                     break;
-                }
                 }
                 bluetooth.reset();
                 finished.set_value(result);
@@ -1670,7 +1821,6 @@ struct WindowState {
         case BluetoothOperation::rename:
             if (success) {
                 SetWindowTextW(status, result.windowsStatus == ERROR_SUCCESS ? tr(L"Имя Bluetooth обновлено в Windows.")
-                    : result.refreshRequested ? tr(L"Имя записано. Windows обновит его при переподключении.")
                     : tr(L"Имя записано в A1843. Для обновления имени переподключите клавиатуру."));
             } else {
                 MessageBoxW(window, tr(L"Имя сохранено в Free Magic. Подтверждение записи по Bluetooth от клавиатуры не получено."),
@@ -1678,16 +1828,11 @@ struct WindowState {
             }
             break;
         case BluetoothOperation::reset:
-        case BluetoothOperation::unpair:
             if (!success) {
                 MessageBoxW(window, tr(L"Подтверждение заводского сброса от клавиатуры не получено. Сопряжение в Windows сохранено."),
                             L"Free Magic", MB_OK | MB_ICONWARNING);
-            } else if (result.windowsStatus != ERROR_SUCCESS && result.windowsStatus != ERROR_NOT_FOUND) {
-                const auto error = tr(L"Windows не удалила сопряжение. Код ") + std::to_wstring(result.windowsStatus) + L".";
-                MessageBoxW(window, error.c_str(), L"Free Magic", MB_OK | MB_ICONWARNING);
-            } else if (result.operation == BluetoothOperation::reset) {
-                MessageBoxW(window, tr(L"Клавиатура подтвердила сброс. Для подключения выполните Bluetooth-сопряжение снова."),
-                            L"Free Magic", MB_OK | MB_ICONINFORMATION);
+            } else {
+                bluetoothRepair.start(status, result.address, false);
             }
             break;
         }
@@ -1695,10 +1840,10 @@ struct WindowState {
 
     void auto_suspend(DWORD trigger, bool leaving = false) {
         if (bluetooth_busy() || !auto_suspend_enabled(suspendOptions, trigger) || sessionId != WTSGetActiveConsoleSessionId()) return;
-        if (!leaving) {
-            start_bluetooth(BluetoothOperation::quietSuspend);
-        } else if (filter.suspendBluetooth()) {
-            SetWindowTextW(status, tr(L"Команда сна отправлена в Bluetooth."));
+        if (start_bluetooth(BluetoothOperation::quietSuspend) && leaving) {
+            if (bluetoothOperation.wait_for(std::chrono::milliseconds(200)) == std::future_status::ready) {
+                finish_bluetooth(nullptr, bluetoothOperation.get());
+            }
         }
     }
 
@@ -1748,20 +1893,22 @@ struct WindowState {
                 SetWindowTextW(status, error.c_str());
             }
         }
+        const bool activeSession = sessionId == WTSGetActiveConsoleSessionId();
+        if (!activeSession) filter.close();
+        auto sample = filter.collect();
+        if (activeSession && !sample) {
+            bluetoothRepair.poll(status, filter.canControlBluetooth() ? pairedAddress : 0, filter);
+            filter.request(current);
+            return;
+        }
         std::wstring text = tr(L"Ожидание подключения ") + deviceName + L".";
         unsigned battery = unknownBattery;
         unsigned batteryFlags = 0;
         Transport transport = Transport::unknown;
         const wchar_t* filterLabel = L"";
         pairedAddress = 0;
-        if (sessionId != WTSGetActiveConsoleSessionId()) {
-            filter.close();
-        } else {
-            const bool refresh = ticks++ % 8 == 0;
-            if (refresh) {
-                filter.refresh();
-            }
-            const auto devices = filter.poll(current);
+        if (sample) {
+            const auto& devices = sample->devices;
             const auto wired = std::ranges::find(devices, Transport::usb, &DeviceStatus::transport);
             const auto wireless = std::ranges::find(devices, Transport::bluetooth, &DeviceStatus::transport);
             if (wired != devices.end()) {
@@ -1788,9 +1935,7 @@ struct WindowState {
             } else if (!devices.empty()) {
                 text = deviceName + tr(L" обнаружена. Ожидание входного отчёта.");
             } else {
-                if (refresh || connectionTransport != Transport::unknown) {
-                    detectedTransport = detectedA1843Transport();
-                }
+                const auto detectedTransport = sample->detected;
                 if (detectedTransport != Transport::unknown) {
                     text = std::wstring(tr(L"Windows обнаружила A1843")) + L" · " +
                         (detectedTransport == Transport::usb ? L"USB" : L"Bluetooth");
@@ -1840,6 +1985,7 @@ struct WindowState {
             EnableWindow(batteryButton, transport != Transport::unknown);
         }
         bluetoothRepair.poll(status, filter.canControlBluetooth() ? pairedAddress : 0, filter);
+        if (activeSession && !bluetoothOperation.valid()) filter.request(current);
         if (IsWindowVisible(window)) {
             MOUSEKEYS mouseKeys{sizeof(mouseKeys)};
             const bool mouseKeysOn = SystemParametersInfoW(SPI_GETMOUSEKEYS, sizeof(mouseKeys), &mouseKeys, 0) &&
@@ -2302,7 +2448,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 SetWindowTextW(state->status, tr(L"Связь с драйвером закрыта на время сна."));
             }
         } else if (wparam == PBT_APMRESUMEAUTOMATIC) {
-            state->ticks = 0;
+            state->filter.refreshSoon();
             state->filterRecoveryUntil = GetTickCount64() + 15000;
             if (state->controlSleeping) {
                 state->controlSleeping = false;
@@ -2578,10 +2724,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                                         tr(L"Удалить сопряжение A1843 по Bluetooth? Для повторного подключения потребуется сопряжение.");
             if (MessageBoxW(window, prompt,
                             L"Free Magic", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES) {
-                const auto operation = reset ? BluetoothOperation::reset : BluetoothOperation::unpair;
-                if (!state->start_bluetooth(operation, {address, {}})) {
-                    const DWORD status = reset ? ERROR_GEN_FAILURE : ERROR_SUCCESS;
-                    state->finish_bluetooth(window, {operation, status, ERROR_GEN_FAILURE});
+                if (!reset) {
+                    state->bluetoothRepair.start(state->status, address, false);
+                } else if (!state->start_bluetooth(BluetoothOperation::reset, {address, {}})) {
+                    state->finish_bluetooth(window, {BluetoothOperation::reset, ERROR_GEN_FAILURE});
                 }
             }
             return 0;
@@ -2702,6 +2848,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 }
 
 bool self_test() {
+    auto manualOnly = decode_update_options(L"", L"https://example.com/updates");
+    manualOnly.schedule = 0;
+    UpdateRequest outstanding{update_feed(manualOnly), {}, false};
+    manualOnly.channel = UpdateChannel::beta;
+    const auto selected = update_feed(manualOnly);
+    outstanding.queue(selected, true);
+    if (outstanding.showResult || !outstanding.takePending(selected) || outstanding.takePending(selected)) return false;
+    outstanding.queue(selected, true);
+    outstanding.queue(outstanding.feed, true);
+    if (!outstanding.showResult || outstanding.takePending(selected)) return false;
     static_assert([] {
         std::array<bool, modifiableKeyCount> assigned{};
         for (const auto index : modifier_tab_order) {

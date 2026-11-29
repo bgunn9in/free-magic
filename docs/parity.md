@@ -284,3 +284,15 @@ The user paused the physical trial. The original Magic Utilities startup shortcu
 The 0.1.0.21 prerelease ZIP contains `Switch-Keyboards.cmd`, `Switch-Keyboards.ps1` and the matching lab install bundle. The downloaded ZIP matched SHA-256 `4c597bf4d37ea2131251e689515ab4a8e3bf88fc375a7082d8a84c89dd9a62dc`. The CMD menu opened from the extracted public archive and the included lab package passed its preflight check. [Switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.21/FreeMagic-Switcher-0.1.0.21.zip)
 
 > Resume Free Magic 0.1.0.21 from checkpoint 76. Use the published ZIP for the physical switcher run and verify USB, Bluetooth and sign-in startup. Preserve the working Bluetooth pairing.
+
+### 77. Switcher audit regressions
+
+Started from `8aec3a2`. The switcher uses the typed administrator role and verifies package backups by content before changing the device stack. Setup checks a profile exchange on a connected A1843. The switcher stages and verifies a signed installer with a pinned publisher and rejects loose setup and app files. The five action plans, two packages with the same INF, missing SYS, rollback failure and PnP snapshot reuse passed in PowerShell 5.1 and 7 with simulated Windows operations.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 77. Test the switcher in an isolated Windows 11 VM. Exercise consent and cancellation through the CMD launcher and check the driver stack and control interface.
+
+### 78. Application audit and build
+
+Pair and unpair have deadlines and reconcile the resulting pairing state after failure. Driver polling runs on a worker. The power notification waits at most 200 ms for the Bluetooth sleep request, and the driver alone sends it after a rename. The manual-update regression exercises a channel change with scheduled checks disabled. All six Release CTests and the updater cleanup test passed. WDK 26100 built the test-signed runtime filter. InfVerif passed and Inf2Cat reported zero errors and warnings. The signed candidate is in `build/audit-0122/release/assets`.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 78. Finish Debug and QEMU acceptance, including virtual Bluetooth repair, before publishing the prerelease and checking the public HTTPS update.

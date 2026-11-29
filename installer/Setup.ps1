@@ -89,6 +89,20 @@ function Invoke-PnpUtil([string[]]$arguments, [string]$verifyUnchangedInf) {
     elseif ($result -ne 0) { throw "PnPUtil failed with exit code $result." }
 }
 
+function Confirm-DriverControl([string]$application) {
+    $attached = Get-PnpDevice -PresentOnly | Where-Object {
+        $_.InstanceId -like 'USB\VID_05AC&PID_026C&MI_01\*' -or
+        $_.InstanceId -like 'BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\*'
+    }
+    if (!$attached) { return }
+    $probe = Start-Process -FilePath $application -ArgumentList '--driver-check' -WindowStyle Hidden -PassThru
+    if (!$probe.WaitForExit(10000)) {
+        Stop-Process -InputObject $probe -ErrorAction SilentlyContinue
+        throw 'The Free Magic control interface timed out.'
+    }
+    if ($probe.ExitCode) { throw 'Free Magic could not exchange a profile with the driver.' }
+}
+
 $mutex = [Threading.Mutex]::new($false, 'Global\FreeMagicA1843Setup')
 $locked = $false
 try {
@@ -163,8 +177,12 @@ try {
                 (Get-Item -LiteralPath $candidate -Force).IsReadOnly = $false
             }
             $driverAttempted = $true
+            Get-Process -Name FreeMagic -ErrorAction SilentlyContinue | Where-Object Path -eq $program | ForEach-Object {
+                Stop-Process -InputObject $_
+                if (!$_.WaitForExit(5000)) { throw 'The running Free Magic application did not close.' }
+            }
             Invoke-PnpUtil @('/add-driver', $inf, '/install') -verifyUnchangedInf $inf
-            Get-Process -Name FreeMagic -ErrorAction SilentlyContinue | Where-Object Path -eq $program | Stop-Process
+            if (!$reboot) { Confirm-DriverControl (Join-Path $stage.FullName 'FreeMagic.exe') }
             foreach ($name in $files) {
                 $target = Join-Path $install $name
                 $candidate = Join-Path $stage.FullName $name

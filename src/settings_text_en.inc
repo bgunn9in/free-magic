@@ -310,3 +310,4 @@
     {L"Windows обнаружила A1843", L"Windows detected A1843"},
     {L"Фильтр Free Magic недоступен", L"Free Magic filter unavailable"},
     {L"Фильтр Free Magic активен", L"Free Magic filter active"},
+    {L"A1843 не сопряжена. Добавьте её через «Сопряжение Bluetooth…».", L"The A1843 is unpaired. Add it through Bluetooth pairing."},

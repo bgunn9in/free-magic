@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -86,10 +87,11 @@ static DWORD install(const fs::path& stage, const fs::path& logPath)
     return result;
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
 {
+    const bool quiet = std::wstring_view(arguments) == L"--quiet";
     if (!test_signing_active()) {
-        MessageBoxW(nullptr, L"Use this installer in a Windows test system with test signing enabled "
+        if (!quiet) MessageBoxW(nullptr, L"Use this installer in a Windows test system with test signing enabled "
             L"and memory integrity off.", L"Free Magic lab setup", MB_OK | MB_ICONINFORMATION);
         return 10;
     }
@@ -105,10 +107,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     const DWORD result = install(stage, base / L"Free Magic Lab Update.log");
     std::error_code error;
     fs::remove_all(stage, error);
-    if (result == 3010) {
+    if (!quiet && result == 3010) {
         MessageBoxW(nullptr, L"Free Magic is installed. Restart Windows to finish updating the driver.",
             L"Free Magic lab setup", MB_OK | MB_ICONINFORMATION);
-    } else if (result) {
+    } else if (!quiet && result) {
         const auto message = L"Free Magic lab setup exited with code " + std::to_wstring(result) +
             L". See Free Magic Lab Update.log in Program Files.";
         MessageBoxW(nullptr, message.c_str(), L"Free Magic lab setup", MB_OK | MB_ICONERROR);

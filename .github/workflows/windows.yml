@@ -25,6 +25,9 @@ jobs:
         run: cmake --build build --config ${{ matrix.configuration }} --parallel
       - name: Test
         run: ctest --test-dir build -C ${{ matrix.configuration }} --output-on-failure
+      - name: Test keyboard switcher
+        shell: powershell
+        run: .\tests\switch-keyboards.ps1
       - name: Test updater
         run: |
           cmake -S tests/update -B build/update -G "Visual Studio 17 2022" -A x64

@@ -26,9 +26,11 @@ $apps = @{
 }
 if (!$BundleDirectory) {
     $BundleDirectory = $PSScriptRoot
-    $adjacent = Join-Path $PSScriptRoot 'payload'
-    if (Test-Path -LiteralPath (Join-Path $adjacent 'Setup.ps1') -PathType Leaf) { $BundleDirectory = $adjacent }
 }
+
+$keyboardNodes = $null
+$driverStore = $null
+$labPublisher = 'EF241F6BB9CE26BC3E34973ED183D2078C372C30699569085293A06C45C4F5F1'
 
 function Get-Plan([string]$Mode) {
     switch ($Mode) {
@@ -51,9 +53,9 @@ function Get-PendingSwitch {
     }
 }
 
-function Save-PendingSwitch {
+function Save-PendingSwitch([string]$Mode = $Action) {
     $temporary = Join-Path $stateDirectory 'pending.new'
-    @{ Action = $Action; Boot = Get-BootMarker; Bundle = $BundleDirectory; Lab = [bool]$Lab } |
+    @{ Action = $Mode; Boot = Get-BootMarker; Bundle = $BundleDirectory; Lab = [bool]$Lab } |
         ConvertTo-Json | Set-Content -LiteralPath $temporary
     if (Test-Path -LiteralPath $pendingPath) {
         $previous = Join-Path $stateDirectory 'pending.previous'
@@ -64,10 +66,15 @@ function Save-PendingSwitch {
 }
 
 function Get-KeyboardNodes {
-    Get-PnpDevice -PresentOnly | Where-Object {
-        $_.InstanceId -like 'USB\VID_05AC&PID_026C&MI_01\*' -or
-        $_.InstanceId -like 'BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\*'
+    if ($null -eq $script:keyboardNodes) {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $script:keyboardNodes = @(Get-PnpDevice -PresentOnly | Where-Object {
+            $_.InstanceId -like 'USB\VID_05AC&PID_026C&MI_01\*' -or
+            $_.InstanceId -like 'BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&026C\*'
+        })
+        Write-Verbose "PnP device snapshot: $($watch.ElapsedMilliseconds) ms."
     }
+    $script:keyboardNodes
 }
 
 function Get-DriverSetting([string]$Kind) {
@@ -94,19 +101,31 @@ function Test-KeyboardFilter([string]$Kind) {
 
 function Get-Packages([string]$Kind) {
     $app = $apps[$Kind]
-    Get-WindowsDriver -Online | Where-Object {
+    if ($null -eq $script:driverStore) {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $script:driverStore = @(Get-WindowsDriver -Online)
+        Write-Verbose "Driver Store snapshot: $($watch.ElapsedMilliseconds) ms."
+    }
+    $script:driverStore | Where-Object {
         $_.Driver -match '^oem\d+\.inf$' -and $_.ProviderName -eq $app.Provider -and
         [IO.Path]::GetFileName($_.OriginalFileName) -eq $app.Inf
     }
 }
 
+function Clear-PnpSnapshot {
+    $script:keyboardNodes = $null
+    $script:driverStore = $null
+}
+
 function Invoke-Pnp([string[]]$Arguments, [switch]$AllowAlreadyStaged) {
     & (Join-Path $native 'pnputil.exe') @Arguments | Out-Host
-    switch ($LASTEXITCODE) {
+    $result = $LASTEXITCODE
+    if ($Arguments[0] -ne '/export-driver') { Clear-PnpSnapshot }
+    switch ($result) {
         0 { }
         3010 { $script:restartNeeded = $true }
         259 { if (!$AllowAlreadyStaged) { throw "PnPUtil returned 259 for $Arguments" } }
-        default { throw "PnPUtil returned $LASTEXITCODE for $Arguments" }
+        default { throw "PnPUtil returned $result for $Arguments" }
     }
 }
 
@@ -115,37 +134,49 @@ function Invoke-Sc([string[]]$Arguments) {
     if ($LASTEXITCODE) { throw "Service control returned $LASTEXITCODE for $Arguments" }
 }
 
+function Get-PackageIdentity([string]$Inf) {
+    $root = Split-Path -Parent $Inf
+    $files = @(Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object Extension -ne '.pnf' |
+        Sort-Object FullName)
+    if (!(Test-Path -LiteralPath $Inf -PathType Leaf) -or !($files | Where-Object Extension -eq '.cat') -or
+        !($files | Where-Object Extension -eq '.sys')) { throw "Incomplete driver package: $root" }
+    $entries = foreach ($file in $files) {
+        $name = $file.FullName.Substring($root.Length + 1).ToLowerInvariant()
+        $digest = (Get-FileHash -LiteralPath $file.FullName).Hash
+        "$digest $name"
+    }
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($entries -join "`n"))).Replace('-', '') }
+    finally { $hash.Dispose() }
+}
+
 function Backup-Packages([string]$Kind, [object[]]$Packages) {
     foreach ($package in $Packages) {
-        $hash = (Get-FileHash -LiteralPath $package.OriginalFileName).Hash
-        $folder = Join-Path $stateDirectory "$Kind\$hash"
+        $hash = Get-PackageIdentity $package.OriginalFileName
+        $folder = Join-Path $stateDirectory "$Kind\pkg-$hash"
         if (!(Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
         $copy = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter $apps[$Kind].Inf)
         if (!$copy.Count) {
             Invoke-Pnp @('/export-driver', $package.Driver, $folder)
             $copy = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter $apps[$Kind].Inf)
         }
-        if ($copy.Count -ne 1 -or (Get-FileHash -LiteralPath $copy[0].FullName).Hash -ne $hash) {
+        if ($copy.Count -ne 1 -or (Get-PackageIdentity $copy[0].FullName) -ne $hash) {
             throw "Could not verify the $Kind rollback package."
         }
-        $source = Split-Path -Parent $package.OriginalFileName
-        $catalogs = @(Get-ChildItem -LiteralPath $source -File -Filter '*.cat')
-        foreach ($catalog in $catalogs) {
-            $saved = Join-Path $copy[0].DirectoryName $catalog.Name
-            if (!(Test-Path -LiteralPath $saved -PathType Leaf) -or
-                (Get-FileHash -LiteralPath $saved).Hash -ne (Get-FileHash -LiteralPath $catalog.FullName).Hash) {
-                throw "Could not verify the $Kind rollback catalog."
-            }
-        }
-        if (!$catalogs.Count) { throw "No rollback catalog was found for $Kind." }
+        (Get-Item -LiteralPath $folder).LastWriteTimeUtc = [datetime]::UtcNow
     }
 }
 
 function Find-CachedInf([string]$Kind) {
     $folder = Join-Path $stateDirectory $Kind
     if (Test-Path -LiteralPath $folder) {
-        Get-ChildItem -LiteralPath $folder -Recurse -File -Filter $apps[$Kind].Inf |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+        foreach ($entry in Get-ChildItem -LiteralPath $folder -Directory -Filter 'pkg-*' | Sort-Object LastWriteTimeUtc -Descending) {
+            $copy = @(Get-ChildItem -LiteralPath $entry.FullName -Recurse -File -Filter $apps[$Kind].Inf)
+            if ($copy.Count -ne 1 -or $entry.Name -ne ('pkg-' + (Get-PackageIdentity $copy[0].FullName))) {
+                throw "Could not verify the $Kind rollback package: $($entry.FullName)"
+            }
+            return $copy[0].FullName
+        }
     }
 }
 
@@ -246,7 +277,6 @@ function Disable-Program([string]$Kind, [object[]]$Packages) {
         Stop-Service -Name $vendorService
     }
     $known = @($app.Exe)
-    if ($Kind -eq 'FreeMagic') { $known += Join-Path $BundleDirectory 'FreeMagic.exe' }
     $hashes = @($known | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
     $processes = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($app.Exe)) -ErrorAction SilentlyContinue |
@@ -276,27 +306,46 @@ function Disable-Program([string]$Kind, [object[]]$Packages) {
 }
 
 function Get-BundleSetup {
-    $setup = Join-Path $BundleDirectory 'Setup.ps1'
-    foreach ($name in 'Setup.ps1','FreeMagic.exe','Version.txt','Driver\FreeMagicFilter.inf','Driver\FreeMagicFilter.sys','Driver\FreeMagicFilter.cat') {
-        if (!(Test-Path -LiteralPath (Join-Path $BundleDirectory $name) -PathType Leaf)) {
-            throw "A Free Magic install bundle is required. Put it beside the switcher or specify -BundleDirectory. Missing: $name."
+    foreach ($name in 'Setup.ps1','FreeMagic.exe') {
+        if (Test-Path -LiteralPath (Join-Path $BundleDirectory $name)) {
+            throw 'Use the signed FreeMagicSetup.exe bundle. Loose setup and application files are rejected.'
         }
     }
-    $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $BundleDirectory 'Driver\FreeMagicFilter.cat')
-    $signer = $signature.SignerCertificate
-    if ($Lab) {
-        $certificatePath = Join-Path $BundleDirectory 'Driver\FreeMagic-Test.cer'
-        $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
-        if (!$signer -or $signer.Thumbprint -ne $certificate.Thumbprint) { throw 'The lab bundle and certificate do not match.' }
-        Add-Type -AssemblyName System.Security
-        $cms = [Security.Cryptography.Pkcs.SignedCms]::new()
-        $cms.Decode([IO.File]::ReadAllBytes((Join-Path $BundleDirectory 'Driver\FreeMagicFilter.cat')))
-        $cms.CheckSignature($true)
-        Assert-TestSigning
-    } elseif ($signature.Status -ne 'Valid' -or $signer.Subject -notmatch '(?:^|,\s*)CN=Microsoft Windows Hardware Compatibility Publisher(?:,|$)') {
-        throw 'Use a Microsoft-signed package or explicitly accept the local lab certificate with -Lab.'
+    if (!$Lab) { throw 'Accept the Free Magic Local Test certificate to install the lab bundle.' }
+    $source = Join-Path $BundleDirectory 'FreeMagicSetup.exe'
+    $certificatePath = Join-Path $BundleDirectory 'FreeMagic-Test.cer'
+    if (!(Test-Path -LiteralPath $source -PathType Leaf) -or !(Test-Path -LiteralPath $certificatePath -PathType Leaf)) {
+        throw 'Put FreeMagicSetup.exe and FreeMagic-Test.cer beside the switcher or specify -BundleDirectory.'
     }
-    $setup
+    Assert-TestSigning
+    $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { $publisher = [BitConverter]::ToString($hash.ComputeHash($certificate.RawData)).Replace('-', '') }
+    finally { $hash.Dispose() }
+    if ($publisher -ne $labPublisher) { throw 'The lab certificate is not from this release publisher.' }
+
+    $setup = Join-Path $stateDirectory ('setup-' + [guid]::NewGuid() + '.exe')
+    $lock = $null
+    $previousTrust = @(Get-ChildItem -LiteralPath $stateDirectory -File -Filter 'lab-*.txt' | ForEach-Object FullName)
+    try {
+        Copy-Item -LiteralPath $source -Destination $setup
+        $lock = [IO.File]::Open($setup, 'Open', 'Read', 'Read')
+        $signature = Get-AuthenticodeSignature -LiteralPath $setup
+        if ($signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) { throw 'Unexpected installer publisher.' }
+        Set-LabTrust $certificate
+        $signature = Get-AuthenticodeSignature -LiteralPath $setup
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
+            throw "The installer signature is invalid: $($signature.Status)."
+        }
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup).FileVersion
+        if ([version]$version -lt [version]'0.1.0.22') { throw 'Use installer version 0.1.0.22 or later for unattended switching.' }
+        @{ Path = $setup; Lock = $lock; PriorTrust = $previousTrust; Version = [version]$version }
+    } catch {
+        if ($lock) { $lock.Dispose() }
+        if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath $setup }
+        Remove-LabTrust -Keep $previousTrust
+        throw
+    }
 }
 
 function Assert-TestSigning {
@@ -316,22 +365,22 @@ function Find-LabCertificate([string]$Inf) {
     $saved
 }
 
-function Set-LabTrust([string]$CertificatePath) {
-    $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
+function Set-LabTrust([Security.Cryptography.X509Certificates.X509Certificate2]$certificate) {
     $saved = Join-Path $stateDirectory "publisher-$($certificate.Thumbprint).cer"
-    if (!(Test-Path -LiteralPath $saved)) { [IO.File]::WriteAllBytes($saved, $certificate.RawData) }
+    [IO.File]::WriteAllBytes($saved, $certificate.RawData)
     foreach ($store in 'Root','TrustedPublisher') {
         $thumb = $certificate.Thumbprint
         if (Test-Path "Cert:\LocalMachine\$store\$thumb") { continue }
         $ownership = Join-Path $stateDirectory "lab-$store-$thumb.txt"
         Set-Content -LiteralPath $ownership -Value $thumb
-        & (Join-Path $native 'certutil.exe') -f -addstore $store $certificatePath | Out-Host
+        & (Join-Path $native 'certutil.exe') -f -addstore $store $saved | Out-Host
         if ($LASTEXITCODE) { throw "Could not trust the lab certificate in $store." }
     }
 }
 
-function Remove-LabTrust {
+function Remove-LabTrust([string[]]$Keep) {
     foreach ($ownership in Get-ChildItem -LiteralPath $stateDirectory -File -Filter 'lab-*.txt') {
+        if ($ownership.FullName -in $Keep) { continue }
         if ($ownership.Name -notmatch '^lab-(Root|TrustedPublisher)-([0-9A-Fa-f]{40})\.txt$') { continue }
         $store, $thumb = $Matches[1], $Matches[2]
         if (Test-Path "Cert:\LocalMachine\$store\$thumb") {
@@ -342,25 +391,37 @@ function Remove-LabTrust {
     }
 }
 
-function Enable-Program([string]$Kind, [string]$Inf, [string]$Setup, [string]$CertificatePath) {
-    if ($CertificatePath) { Set-LabTrust $CertificatePath }
+function Enable-Program([string]$Kind, [string]$Inf, $Setup, [string]$CertificatePath) {
+    if ($CertificatePath) { Set-LabTrust ([Security.Cryptography.X509Certificates.X509Certificate2]::new($CertificatePath)) }
     if ($Setup) {
-        $setupArguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$Setup)
-        if ($CertificatePath) { $setupArguments += '-Lab' }
-        & $windowsPowerShell @setupArguments | Out-Host
-        if ($LASTEXITCODE -eq 3010) { $script:restartNeeded = $true }
-        elseif ($LASTEXITCODE) { throw "Free Magic setup returned $LASTEXITCODE." }
+        $installed = Start-Process -FilePath $Setup.Path -ArgumentList '--quiet' -WindowStyle Hidden -Wait -PassThru
+        Clear-PnpSnapshot
+        if ($installed.ExitCode -eq 3010) { $script:restartNeeded = $true }
+        elseif ($installed.ExitCode) { throw "Free Magic setup returned $($installed.ExitCode). See Free Magic Lab Update.log in Program Files." }
     } elseif (!(Test-KeyboardFilter $Kind)) {
         if ((Get-DriverSetting $Kind).Start -eq 4) { Invoke-Sc @('config', $apps[$Kind].Driver, 'start=', 'demand') }
         Invoke-Pnp @('/add-driver', $Inf, '/install') -AllowAlreadyStaged
         Invoke-Pnp @('/scan-devices')
-        $hash = (Get-FileHash -LiteralPath $Inf).Hash
-        if (!(Get-Packages $Kind | Where-Object { (Get-FileHash -LiteralPath $_.OriginalFileName).Hash -eq $hash })) {
+        $hash = Get-PackageIdentity $Inf
+        if (!(Get-Packages $Kind | Where-Object { (Get-PackageIdentity $_.OriginalFileName) -eq $hash })) {
             throw "The chosen $Kind package was not staged."
         }
     }
     if (!$restartNeeded -and !(Test-KeyboardFilter $Kind)) { throw "The $Kind driver did not attach to the connected A1843." }
     if (!$restartNeeded) {
+        if ($Kind -eq 'FreeMagic' -and @(Get-KeyboardNodes).Count -and !$Setup) {
+            $application = $apps.FreeMagic.Exe
+            Get-Process -Name FreeMagic -ErrorAction SilentlyContinue | Where-Object Path -eq $application | ForEach-Object {
+                Stop-Process -InputObject $_
+                if (!$_.WaitForExit(5000)) { throw 'The running Free Magic application did not close.' }
+            }
+            $probe = Start-Process -FilePath $application -ArgumentList '--driver-check' -WindowStyle Hidden -PassThru
+            if (!$probe.WaitForExit(10000)) {
+                Stop-Process -InputObject $probe -ErrorAction SilentlyContinue
+                throw 'The Free Magic control interface timed out.'
+            }
+            if ($probe.ExitCode) { throw 'Free Magic could not exchange a profile with the driver.' }
+        }
         if ($Kind -eq 'MagicUtilities') {
             Set-Service -Name $vendorService -StartupType Automatic
             Start-Service -Name $vendorService
@@ -373,35 +434,74 @@ function Invoke-SwitchAction([string]$Mode) {
     $plan = Get-Plan $Mode
     $inf = $null
     $setup = $null
+    $install = $null
     $certificate = $null
-    if ($plan.On) {
-        $kind = $plan.On
-        if ($kind -eq 'MagicUtilities' -and (!(Test-Path -LiteralPath $apps[$kind].Exe) -or
-            !(Get-Service -Name $vendorService -ErrorAction SilentlyContinue))) { throw 'Install Magic Keyboard Utilities first.' }
-        $inf = Get-Packages $kind | Select-Object -First 1 -ExpandProperty OriginalFileName
-        if (!$inf) { $inf = Find-CachedInf $kind }
-        if ($kind -eq 'FreeMagic') {
-            if (!(Test-Path -LiteralPath $apps[$kind].Exe) -or !$inf) {
-                $setup = Get-BundleSetup
-                if ($Lab) { $certificate = Join-Path $BundleDirectory 'Driver\FreeMagic-Test.cer' }
-            } else { $certificate = Find-LabCertificate $inf }
-        } elseif (!$inf) { throw "No saved $kind package is available." }
-        if ((Get-DriverSetting $kind).DeleteFlag -eq 1) { $script:restartNeeded = $true; return }
+    $completed = $false
+    try {
+        if ($plan.On) {
+            $kind = $plan.On
+            if ($kind -eq 'MagicUtilities' -and (!(Test-Path -LiteralPath $apps[$kind].Exe) -or
+                !(Get-Service -Name $vendorService -ErrorAction SilentlyContinue))) { throw 'Install Magic Keyboard Utilities first.' }
+            $inf = Get-Packages $kind | Select-Object -First 1 -ExpandProperty OriginalFileName
+            if (!$inf) { $inf = Find-CachedInf $kind }
+            if ($kind -eq 'FreeMagic') {
+                $hasBundle = $BundleDirectory -and @('FreeMagicSetup.exe','Setup.ps1','FreeMagic.exe' | Where-Object {
+                    Test-Path -LiteralPath (Join-Path $BundleDirectory $_)
+                }).Count
+                $installed = Test-Path -LiteralPath $apps[$kind].Exe
+                if ($hasBundle -or !$installed -or !$inf) {
+                    $setup = Get-BundleSetup
+                    $version = if ($installed) { Get-Content -LiteralPath (Join-Path (Split-Path -Parent $apps[$kind].Exe) 'Version.txt') -ErrorAction SilentlyContinue }
+                    if (!$inf -or !$version -or [version]$version -lt $setup.Version) { $install = $setup }
+                } else { $certificate = Find-LabCertificate $inf }
+            } elseif (!$inf) { throw "No saved $kind package is available." }
+            if ((Get-DriverSetting $kind).DeleteFlag -eq 1) { $script:restartNeeded = $true; return }
+        }
+        $outgoing = @{}
+        foreach ($kind in $plan.Off) {
+            $outgoing[$kind] = @(Get-Packages $kind)
+            Backup-Packages $kind $outgoing[$kind]
+        }
+        $script:changesStarted = $true
+        foreach ($kind in $plan.Off) { Disable-Program $kind $outgoing[$kind] }
+        if ($restartNeeded) { return }
+        if ($plan.Off -contains 'FreeMagic') { Remove-LabTrust }
+        if ($install -and (Get-DriverSetting MagicUtilities)) {
+            Invoke-Sc @('delete', $apps.MagicUtilities.Driver)
+            if (Get-DriverSetting MagicUtilities) { $script:restartNeeded = $true; return }
+        }
+        if ($plan.On) { Enable-Program $plan.On $inf $install $certificate }
+        $completed = $true
+    } finally {
+        if ($setup) {
+            $setup.Lock.Dispose()
+            Remove-Item -LiteralPath $setup.Path
+            if (!$completed) { Remove-LabTrust -Keep $setup.PriorTrust }
+        }
     }
-    $outgoing = @{}
-    foreach ($kind in $plan.Off) {
-        $outgoing[$kind] = @(Get-Packages $kind)
-        Backup-Packages $kind $outgoing[$kind]
+}
+
+function Invoke-SwitchWithRecovery([string[]]$Active) {
+    try { Invoke-SwitchAction $Action }
+    catch {
+        $failure = $_
+        Write-Warning $failure.Exception.Message
+        if ($changesStarted -and $Active.Count -eq 1 -and $Active[0] -ne $Action) {
+            $restore = $Active[0]
+            if (!$restartNeeded) {
+                try { Invoke-SwitchAction $restore }
+                catch { throw "Switch failed: $failure. Recovery failed: $_. Driver backups are in $stateDirectory." }
+            }
+            if ($restartNeeded) {
+                Save-PendingSwitch -Mode $restore
+                return
+            }
+            if (Test-Path -LiteralPath $pendingPath) { Remove-Item -LiteralPath $pendingPath }
+            Write-Host "Restored $restore."
+        }
+        throw $failure
     }
-    $script:changesStarted = $true
-    foreach ($kind in $plan.Off) { Disable-Program $kind $outgoing[$kind] }
-    if ($restartNeeded) { return }
-    if ($plan.Off -contains 'FreeMagic') { Remove-LabTrust }
-    if ($setup -and (Get-DriverSetting MagicUtilities)) {
-        Invoke-Sc @('delete', $apps.MagicUtilities.Driver)
-        if (Get-DriverSetting MagicUtilities) { $script:restartNeeded = $true; return }
-    }
-    if ($plan.On) { Enable-Program $plan.On $inf $setup $certificate }
+    if ($restartNeeded) { Save-PendingSwitch }
 }
 
 function Show-Status {
@@ -449,8 +549,8 @@ if (!$Worker) {
         if ($pending.Bundle) { $BundleDirectory = $pending.Bundle }
         if ($pending.Lab) { $Lab = $true }
     }
-    if ($Action -eq 'FreeMagic' -and !$Lab -and !(Test-Path -LiteralPath $apps.FreeMagic.Exe) -and
-        (Test-Path -LiteralPath (Join-Path $BundleDirectory 'Driver\FreeMagic-Test.cer'))) {
+    if ($Action -eq 'FreeMagic' -and !$Lab -and
+        (Test-Path -LiteralPath (Join-Path $BundleDirectory 'FreeMagic-Test.cer'))) {
         if ((Read-Host 'Trust the local lab certificate while Free Magic is enabled? [y/N]') -notmatch '^(y|yes)$') { exit 0 }
         $Lab = $true
     }
@@ -484,7 +584,8 @@ if (!$Worker) {
     exit 0
 }
 
-if ($OriginSid -ne $sid -or !([Security.Principal.WindowsPrincipal]::new($caller)).IsInRole('Administrator')) {
+if ($OriginSid -ne $sid -or !([Security.Principal.WindowsPrincipal]::new($caller)).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Use the same Windows account for the switch and its UAC prompt.'
 }
 if (![Environment]::Is64BitProcess -or [Environment]::OSVersion.Version.Build -lt 22000) { throw '64-bit Windows 11 is required.' }
@@ -502,23 +603,8 @@ try {
         $restartNeeded = $false
         $changesStarted = $false
         $active = @('FreeMagic','MagicUtilities' | Where-Object { Test-KeyboardFilter $_ })
-        try { Invoke-SwitchAction $Action }
-        catch {
-            $failure = $_
-            Write-Warning $failure.Exception.Message
-            if ($changesStarted -and $active.Count -eq 1 -and $active[0] -ne $Action) {
-                $Action = $active[0]
-                if ($restartNeeded) { Save-PendingSwitch; exit 3010 }
-                try {
-                    Invoke-SwitchAction $Action
-                    if ($restartNeeded) { Save-PendingSwitch; exit 3010 }
-                    if (Test-Path -LiteralPath $pendingPath) { Remove-Item -LiteralPath $pendingPath }
-                    Write-Host "Restored $Action."
-                } catch { throw "Switch failed: $failure. Recovery failed: $_. Driver backups are in $stateDirectory." }
-            }
-            throw $failure
-        }
-        if ($restartNeeded) { Save-PendingSwitch; exit 3010 }
+        Invoke-SwitchWithRecovery $active
+        if ($restartNeeded) { exit 3010 }
         if (Test-Path -LiteralPath $pendingPath) { Remove-Item -LiteralPath $pendingPath }
         Show-Status
     } catch {

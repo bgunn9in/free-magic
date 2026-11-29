@@ -6,7 +6,9 @@ $errors = $null
 $scriptAst = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path, [ref]$tokens, [ref]$errors)
 if ($errors) { throw ($errors -join "`n") }
 
-foreach ($name in 'Get-Plan','Test-StartupCommand','Get-PendingSwitch','Save-PendingSwitch','Invoke-SwitchAction') {
+foreach ($name in 'Get-Plan','Test-StartupCommand','Get-PendingSwitch','Save-PendingSwitch','Invoke-SwitchAction',
+    'Invoke-SwitchWithRecovery','Get-PackageIdentity','Find-CachedInf','Get-BundleSetup',
+    'Get-KeyboardNodes','Clear-PnpSnapshot') {
     $definition = $scriptAst.Find({ param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
     }, $false)
@@ -30,6 +32,7 @@ $script:changesStarted = $false
 $script:requireRestart = $false
 $script:failBackup = $false
 $script:leavePending = $false
+$script:failEnable = $false
 
 function Get-Service { param($Name, $ErrorAction) @{ Status = 'Running' } }
 function Get-Packages([string]$Kind) { [pscustomobject]@{ OriginalFileName = "$Kind.inf" } }
@@ -44,7 +47,10 @@ function Disable-Program([string]$Kind) {
     if ($script:requireRestart) { $script:restartNeeded = $true }
 }
 function Remove-LabTrust { $script:calls.Add('remove test trust') }
-function Enable-Program([string]$Kind) { $script:calls.Add("on $Kind") }
+function Enable-Program([string]$Kind) {
+    $script:calls.Add("on $Kind")
+    if ($script:failEnable) { throw "control exchange failed for $Kind" }
+}
 
 if (!(Test-Path -LiteralPath $apps.FreeMagic.Exe)) {
     $apps.FreeMagic.Exe = (Get-Process -Id $PID).Path
@@ -86,6 +92,19 @@ catch { Assert-Equal $_.Exception.Message 'backup failed' }
 Assert-Equal ($script:calls -join ',') 'backup FreeMagic'
 Assert-Equal $script:changesStarted $false
 
+$script:calls.Clear()
+$script:failBackup = $false
+$script:failEnable = $true
+$script:restartNeeded = $false
+$Action = 'FreeMagic'
+try { Invoke-SwitchWithRecovery @('MagicUtilities'); throw 'missing rollback error' }
+catch {
+    if ($_.Exception.Message -notmatch 'Switch failed: control exchange failed for FreeMagic. Recovery failed: control exchange failed for MagicUtilities.') {
+        throw
+    }
+}
+Assert-Equal ($script:calls -join ',') 'backup MagicUtilities,off MagicUtilities,on FreeMagic,backup FreeMagic,off FreeMagic,remove test trust,on MagicUtilities'
+
 $apps.FreeMagic.Exe = 'C:\Program Files\Free Magic A1843\FreeMagic.exe'
 Assert-Equal (Test-StartupCommand FreeMagic '"C:\Program Files\Free Magic A1843\FreeMagic.exe" --startup') $true
 Assert-Equal (Test-StartupCommand FreeMagic 'C:\Tools\myFreeMagic.exe') $false
@@ -106,10 +125,63 @@ try {
     $Action = 'MagicUtilities'
     Save-PendingSwitch
     Assert-Equal (Get-PendingSwitch).Action 'MagicUtilities'
-} finally {
-    foreach ($path in $pendingPath, (Join-Path $stateDirectory 'pending.new')) {
-        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+
+    $apps.FreeMagic.Inf = 'FreeMagicFilter.inf'
+    $store = Join-Path $stateDirectory 'FreeMagic'
+    $first = Join-Path $stateDirectory 'first'
+    $second = Join-Path $stateDirectory 'second'
+    New-Item -ItemType Directory -Path $store,$first,$second | Out-Null
+    foreach ($root in $first,$second) {
+        Set-Content (Join-Path $root $apps.FreeMagic.Inf) 'same INF'
+        Set-Content (Join-Path $root 'FreeMagicFilter.cat') "catalog in $root"
+        Set-Content (Join-Path $root 'FreeMagicFilter.sys') "driver in $root"
     }
+    $testBackup = $scriptAst.Find({ param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Backup-Packages'
+    }, $false)
+    . ([scriptblock]::Create($testBackup.Extent.Text))
+    function Invoke-Pnp([string[]]$Arguments) {
+        Assert-Equal $Arguments[0] '/export-driver'
+        Copy-Item -LiteralPath $Arguments[1] -Destination $Arguments[2] -Recurse
+    }
+    $packages = foreach ($root in $first,$second) {
+        [pscustomobject]@{ OriginalFileName = Join-Path $root $apps.FreeMagic.Inf; Driver = $root }
+    }
+    Backup-Packages FreeMagic $packages
+    Assert-Equal (@(Get-ChildItem -LiteralPath $store -Directory).Count) 2
+    $backup = Find-CachedInf FreeMagic
+    Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $backup) 'FreeMagicFilter.sys')
+    try { Find-CachedInf FreeMagic; throw 'accepted a rollback without SYS' }
+    catch { if ($_.Exception.Message -notmatch '^Incomplete driver package:') { throw } }
+    try { Backup-Packages FreeMagic $packages; throw 'accepted an incomplete export' }
+    catch { if ($_.Exception.Message -notmatch '^Incomplete driver package:') { throw } }
+
+    $BundleDirectory = $stateDirectory
+    foreach ($name in 'Setup.ps1','FreeMagic.exe') {
+        $path = Join-Path $BundleDirectory $name
+        Set-Content -LiteralPath $path 'substituted'
+        try { Get-BundleSetup; throw "accepted loose $name" }
+        catch { if ($_.Exception.Message -notmatch 'Loose setup and application files are rejected') { throw } }
+        Remove-Item -LiteralPath $path
+    }
+} finally {
+    Get-ChildItem -LiteralPath $stateDirectory -File -Recurse | Remove-Item
+    Get-ChildItem -LiteralPath $stateDirectory -Directory -Recurse |
+        Sort-Object { $_.FullName.Length } -Descending | Remove-Item
     Remove-Item -LiteralPath $stateDirectory
 }
+
+$script:scans = 0
+function Get-PnpDevice {
+    param([switch]$PresentOnly)
+    $script:scans++
+    [pscustomobject]@{ InstanceId = 'USB\VID_05AC&PID_026C&MI_01\Fixture' }
+}
+Clear-PnpSnapshot
+Assert-Equal @(Get-KeyboardNodes).Count 1
+Assert-Equal @(Get-KeyboardNodes).Count 1
+Assert-Equal $script:scans 1
+Clear-PnpSnapshot
+Assert-Equal @(Get-KeyboardNodes).Count 1
+Assert-Equal $script:scans 2
 'Keyboard switch plan, reboot and failure tests passed.'

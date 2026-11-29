@@ -312,6 +312,7 @@
         L"Windows našel A1843",
         L"Filtr Free Magic není dostupný",
         L"Filtr Free Magic je aktivní",
+        L"A1843 není spárována. Přidejte ji pomocí párování Bluetooth.",
     },
     { // da-DK
         L"Følg Windows",
@@ -626,6 +627,7 @@
         L"Windows fandt A1843",
         L"Free Magic-filteret er utilgængeligt",
         L"Free Magic-filteret er aktivt",
+        L"A1843 er ikke parret. Tilføj den via Bluetooth-parring.",
     },
     { // nl-NL
         L"Windows-instelling volgen",
@@ -940,6 +942,7 @@
         L"Windows heeft A1843 gedetecteerd",
         L"Free Magic-filter niet beschikbaar",
         L"Free Magic-filter actief",
+        L"A1843 is niet gekoppeld. Voeg het toetsenbord toe via Bluetooth-koppeling.",
     },
     { // fi-FI
         L"Windowsin asetuksen mukaan",
@@ -1254,6 +1257,7 @@
         L"Windows havaitsi A1843:n",
         L"Free Magic -suodatin ei ole käytettävissä",
         L"Free Magic -suodatin on käytössä",
+        L"A1843 ei ole pariliitetty. Lisää se Bluetooth-pariliitoksella.",
     },
     { // fr-FR
         L"Suivre le thème de Windows",
@@ -1568,6 +1572,7 @@
         L"Windows a détecté l’A1843",
         L"Filtre Free Magic indisponible",
         L"Filtre Free Magic actif",
+        L"Le clavier A1843 n’est pas jumelé. Ajoutez-le via le jumelage Bluetooth.",
     },
     { // de-DE
         L"Windows-Einstellung übernehmen",
@@ -1882,6 +1887,7 @@
         L"Windows hat A1843 erkannt",
         L"Free Magic-Filter nicht verfügbar",
         L"Free Magic-Filter aktiv",
+        L"Die A1843 ist nicht gekoppelt. Fügen Sie sie über die Bluetooth-Kopplung hinzu.",
     },
     { // el-GR
         L"Σύμφωνα με τα Windows",
@@ -2196,6 +2202,7 @@
         L"Τα Windows εντόπισαν το A1843",
         L"Το φίλτρο Free Magic δεν είναι διαθέσιμο",
         L"Το φίλτρο Free Magic είναι ενεργό",
+        L"Το A1843 δεν έχει συζευχθεί. Προσθέστε το μέσω σύζευξης Bluetooth.",
     },
     { // it-IT
         L"Come in Windows",
@@ -2510,6 +2517,7 @@
         L"Windows ha rilevato A1843",
         L"Filtro Free Magic non disponibile",
         L"Filtro Free Magic attivo",
+        L"La tastiera A1843 non è abbinata. Aggiungila tramite l’abbinamento Bluetooth.",
     },
     { // nb-NO
         L"Følg Windows",
@@ -2824,6 +2832,7 @@
         L"Windows fant A1843",
         L"Free Magic-filteret er utilgjengelig",
         L"Free Magic-filteret er aktivt",
+        L"A1843 er ikke paret. Legg den til via Bluetooth-paring.",
     },
     { // pl-PL
         L"Zgodnie z ustawieniem Windows",
@@ -3138,6 +3147,7 @@
         L"Windows wykrył A1843",
         L"Filtr Free Magic jest niedostępny",
         L"Filtr Free Magic jest aktywny",
+        L"Klawiatura A1843 nie jest sparowana. Dodaj ją przez parowanie Bluetooth.",
     },
     { // pt-BR
         L"Seguir o tema do Windows",
@@ -3452,6 +3462,7 @@
         L"O Windows detectou o A1843",
         L"Filtro do Free Magic indisponível",
         L"Filtro do Free Magic ativo",
+        L"O teclado A1843 não está emparelhado. Adicione-o pelo emparelhamento Bluetooth.",
     },
     { // pt-PT
         L"Seguir o tema do Windows",
@@ -3766,6 +3777,7 @@
         L"O Windows detetou o A1843",
         L"Filtro do Free Magic indisponível",
         L"Filtro do Free Magic ativo",
+        L"O teclado A1843 não está emparelhado. Adicione-o através do emparelhamento Bluetooth.",
     },
     { // es-ES
         L"Seguir el tema de Windows",
@@ -4080,6 +4092,7 @@
         L"Windows ha detectado el A1843",
         L"Filtro de Free Magic no disponible",
         L"Filtro de Free Magic activo",
+        L"El teclado A1843 no está emparejado. Añádelo mediante el emparejamiento Bluetooth.",
     },
     { // es-419
         L"Seguir el tema de Windows",
@@ -4394,6 +4407,7 @@
         L"Windows detectó el A1843",
         L"Filtro de Free Magic no disponible",
         L"Filtro de Free Magic activo",
+        L"El teclado A1843 no está vinculado. Agrégalo mediante la vinculación de Bluetooth.",
     },
     { // sv-SE
         L"Följ Windows",
@@ -4708,6 +4722,7 @@
         L"Windows hittade A1843",
         L"Free Magic-filtret är inte tillgängligt",
         L"Free Magic-filtret är aktivt",
+        L"A1843 är inte parkopplad. Lägg till den via Bluetooth-parkoppling.",
     },
     { // tr-TR
         L"Windows ayarını kullan",
@@ -5022,6 +5037,7 @@
         L"Windows A1843’ü algıladı",
         L"Free Magic filtresi kullanılamıyor",
         L"Free Magic filtresi etkin",
+        L"A1843 eşleştirilmedi. Bluetooth eşleştirmesiyle ekleyin.",
     },
     { // uk-UA
         L"Як у Windows",
@@ -5336,6 +5352,7 @@
         L"Windows виявила A1843",
         L"Фільтр Free Magic недоступний",
         L"Фільтр Free Magic активний",
+        L"Клавіатуру A1843 не сполучено. Додайте її через сполучення Bluetooth.",
     },
     { // ja-JP
         L"Windows の設定に従う",
@@ -5650,6 +5667,7 @@
         L"Windows が A1843 を検出しました",
         L"Free Magic フィルターは利用できません",
         L"Free Magic フィルターは動作中です",
+        L"A1843 はペアリングされていません。Bluetooth ペアリングで追加してください。",
     },
     { // ko-KR
         L"Windows 설정 따르기",
@@ -5964,6 +5982,7 @@
         L"Windows에서 A1843을 감지했습니다",
         L"Free Magic 필터를 사용할 수 없습니다",
         L"Free Magic 필터가 작동 중입니다",
+        L"A1843이 페어링되지 않았습니다. Bluetooth 페어링으로 추가하세요.",
     },
     { // hi-IN
         L"Windows की सेटिंग का उपयोग करें",
@@ -6278,6 +6297,7 @@
         L"Windows ने A1843 का पता लगाया",
         L"Free Magic फ़िल्टर उपलब्ध नहीं है",
         L"Free Magic फ़िल्टर सक्रिय है",
+        L"A1843 पेयर नहीं है। इसे Bluetooth पेयरिंग के ज़रिए जोड़ें।",
     },
     { // zh-CN
         L"跟随 Windows 设置",
@@ -6592,4 +6612,5 @@
         L"Windows 检测到 A1843",
         L"Free Magic 筛选驱动不可用",
         L"Free Magic 筛选驱动已启用",
+        L"A1843 尚未配对。请通过蓝牙配对添加。",
     },
