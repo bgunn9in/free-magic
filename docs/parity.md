@@ -504,3 +504,11 @@ On 29 November 2026 the working A1843 Bluetooth instance matched the saved ident
 The earlier physical trials from checkpoint 34 recovered on both transports for A/S3, A/S4, B/S3 and B/S4. All four trials began on Bluetooth. After wake, Fn and Eject delivered both edges on Bluetooth and USB, and each battery reading was 100%. The then-current driver was restored and the same pair worked afterward. The user confirmed that physical testing of the 0.1.0.22 prerelease is still pending. The host already boots with test signing enabled.
 
 > Resume Free Magic from checkpoint 111. Record the user's physical 0.1.0.22 results for Lightning, Bluetooth, mappings, battery, S3/S4 and sign-in. After the user switches back to Magic Utilities, compare the Bluetooth instance and vendor driver and startup shortcut with this baseline and confirm typing. Preserve the pair.
+
+### 112. Physical A1843 battery reading matched the release UI
+
+The user installed Free Magic 0.1.0.22 and confirmed it worked on the physical A1843. The installed executable matched the public update. The active Bluetooth stack contained FreeMagicFilter. The window and an independent Windows HID read both returned 100%. The keyboard sent report 90-00-64. With Lightning connected, six readings showed 100% and charging in the window and 90-03-64 on the device. The HID parser confirmed that Charging was active and FullyCharged was clear. The same saved Bluetooth instance was still registered. Evidence is in build/evidence/a1843-host-0122-battery/battery-summary.json. [USB-IF HID Power Device usage tables](https://www.usb.org/sites/default/files/pdcv11.pdf)
+
+This trial verified the reported percentage and charging state at the current level. Lower charge levels, the transition to FullyCharged and the remaining physical scenarios are pending.
+
+> Resume Free Magic from checkpoint 112. Continue the physical 0.1.0.22 trial and record the remaining scenarios. When the user returns to Magic Utilities, verify the saved Bluetooth pair and startup against checkpoint 111. Apply the user's chosen interface direction after reviewing the mockups.
