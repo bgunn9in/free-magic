@@ -374,3 +374,15 @@ The public HTTPS update installed 0.1.0.22 over 0.1.0.21 in QEMU. After restarti
 The previous launcher left the driver running on UAC refusal, but Windows PowerShell hid the native cancellation code and printed a stack trace. The switcher now uses ProcessStartInfo with the Windows elevation verb and keeps the Win32 error code. In the Bluetooth guest, declining Disable Free Magic returned 1223 through the CMD launcher and displayed “Cancelled at UAC.” The Free Magic filter remained active. The guest screenshot is `build/vm/audit-0122-bt/uac-numeric-result.png`. The PowerShell 5.1 and 7 regressions passed.
 
 > Resume Free Magic 0.1.0.22 from checkpoint 91. After Windows CI passes, refresh the public switcher ZIP and checksums, then recheck the anonymous files. Complete the USB switch matrix and test Windows Bluetooth repair on the virtual A1843.
+
+### 92. Installer tamper checks and a real restart requirement
+
+The elevated USB guest rejected a loose Setup.ps1 and a loose FreeMagic.exe before changing the active filter. Disabling Free Magic then exported three packages and removed the staged copies. Windows marked the service for removal and the switcher returned 3010 with DisableFreeMagic in the pending file. The CMD launcher displayed the request to restart, and QMP recorded the guest reset after accepting it. The result was observed in Windows. The simulated restart remains a separate unit test. Logs are in `build/vm/audit-0122`.
+
+> Resume Free Magic 0.1.0.22 from checkpoint 92. Continue DisableFreeMagic after signing in and verify native input before running the four remaining modes. Use the genuine Magic Utilities installer only in the isolated guest.
+
+### 93. Updated ZIP and Bluetooth pairing
+
+The lab ZIP now includes the UAC cancellation fix from d1d89fd. Both Windows CI configurations passed. Anonymous downloads matched the published hashes, and extracting to a directory with spaces yielded the same signed installer, certificate and current switcher scripts. The enrolled virtual Bluetooth A1843 completed the app's Pair A1843 again workflow. Windows confirmed the connection and Free Magic read 82% charge after Bluetooth HID returned. The success dialog and fixture trace are in `build/vm/audit-0122-bt`. [Windows CI](https://github.com/bgunn9in/free-magic/actions/runs/46262482853)
+
+> Resume Free Magic 0.1.0.22 from checkpoint 93. Verify the refreshed ZIP menu in QEMU and collect the Bluetooth decline and timeout results. Complete the remaining switcher modes. Keep the host A1843 pair.
