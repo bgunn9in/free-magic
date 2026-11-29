@@ -556,3 +556,11 @@ The settings window now handles custom drawing only for buttons. Windows draws t
 Debug and Release passed all six CTests each. The test used a virtual A1843. Before and after the run, the physical Bluetooth instance and the installed Free Magic executable had the same hashes, and the Bluetooth node reported OK. Evidence is in `build/vm/ui-116/serial.log`, `tooltip-right-validated.png`, `tooltip-control-validated.png`, `host-before.json` and `host-after.json`.
 
 > Resume Free Magic from checkpoint 118. On the test stand, save a modifier assignment in the WINTERMUTE interface, relaunch Free Magic, and verify the saved assignment and the resulting key input. Preserve the working physical A1843 Bluetooth pair.
+
+### 119. Left Option remap verified after restarting Free Magic
+
+In an isolated Windows 11 QEMU layer, the virtual Bluetooth A1843 sent Left Option. Windows Raw Input recorded press and release as Left Alt (`VK_MENU`, scan `0x38`). In the WINTERMUTE Keys page, the Left Option tile was changed to Ctrl and saved. The same HID input then gave Left Ctrl (`VK_CONTROL`, scan `0x1D`). The tray command Restart Free Magic started a new process. The registry profile matched byte for byte, the editor still showed Left Option → Ctrl, and another press and release produced Left Ctrl from the same HID device.
+
+The guest executable matched the build verified at checkpoint 118. The host's physical Bluetooth A1843 instance remained OK and both the instance and installed executable hashes matched before and after. Evidence is in `build/vm/modifier-118/result.json`, `serial.log`, `option-after-restart.png`, `host-before.json` and `host-after.json`.
+
+> Resume Free Magic from checkpoint 119. Repeat the modifier save, app restart and Raw Input check with the virtual USB A1843. Verify that reconnecting the virtual keyboard applies the saved assignment. Preserve the host's physical A1843 Bluetooth pair.
