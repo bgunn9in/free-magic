@@ -687,3 +687,21 @@ QEMU ran the public installer over 0.1.0.22 in an isolated Windows 11 overlay wi
 The first two guest boots stalled. The third guest booted with the network devices added after sign-in, but Windows had no IP adapter and could not resolve `raw.githubusercontent.com`. The public HTTPS download and the native updater's version and publisher checks passed outside the guest. The signed installer was brought into the guest on a read-only ISO. A single end-to-end in-app update and its download-directory cleanup remain open. The serial evidence and QMP trace are in `build/vm/update-0123-public-hotplug`. The host's physical A1843 Bluetooth instance and installed 0.1.0.22 executable matched their baselines during publication.
 
 > Resume Free Magic from checkpoint 132. Record my results from using 0.1.0.23 in everyday work. If I report an update failure, collect the updater message and verify the Stable feed, version and publisher pin. Preserve the working A1843 Bluetooth pair.
+
+### 133. Keyboard profile editor and update progress
+
+The A1843 keyboard map opens the relevant editor when the user selects a modifier, F-key, Eject or Clear. Modifier settings, function-key assignments and the four app targets share a draft. The save bar stays available across pages. A failed profile write rolls back changes to the app targets. The editor reads the original profile format and the existing `AppF16` through `AppF19` values.
+
+The updater shows download progress, version and signature verification, and the Windows elevation handoff. The signed installer shows installation progress in a separate window. An update started in 0.1.0.23 can display this window once the new installer runs. The installer keeps `--quiet` for automation.
+
+Local Debug and Release passed all six CTest checks, including rollback and both locales at three DPI settings. The switcher and updater cleanup tests passed. Both Debug and Release passed on GitHub. [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46384216720)
+
+> Resume Free Magic from checkpoint 133. Verify the signed 0.1.0.24 installer over 0.1.0.23 in QEMU. Check visible progress, profile preservation and the public HTTPS download before advancing the lab feed.
+
+### 134. Free Magic 0.1.0.24 published to the lab Stable channel
+
+The signed installer ran over 0.1.0.23 in a QEMU overlay with a virtual USB A1843. Screenshots show the Windows approval prompt, progress during installation and the completion message. The installer returned `0`. The installed executable hash matched the release, and the saved `Left Option → Ctrl` profile and other checked preferences matched their baselines. The original driver binary stayed in use and the control probe passed. Evidence is in `build/vm/update-0124`.
+
+Anonymous downloads of all four release assets matched SHA-256. The 0.1.0.23 updater accepted the public HTTPS installer with the expected version and pinned publisher. The lab Stable manifest now offers 0.1.0.24. This guest run used the verified installer on a read-only ISO. The host Bluetooth instance remained the same and reported OK. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.24) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46384216720)
+
+> Resume Free Magic from checkpoint 134. Record my everyday results on 0.1.0.24. On the next release, verify the new in-app download and signature progress on a guest with working HTTPS. Preserve the physical A1843 Bluetooth pair.
