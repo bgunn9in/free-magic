@@ -797,3 +797,11 @@ The signed installer upgraded 0.1.0.26 over the virtual USB A1843 in an isolated
 All four release assets matched their SHA-256 after anonymous download. The updater accepted the public HTTPS installer with the expected version and publisher pin. The downloaded ZIP opened the switcher from a path with spaces. Debug and Release passed on GitHub Actions. The lab Stable manifest now offers 0.1.0.27. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.27) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46505268429)
 
 > Resume Free Magic from checkpoint 144. Run the built-in public HTTPS upgrade in the second QEMU guest from 0.1.0.26 and verify the installed 0.1.0.13 filter, profile and download cleanup.
+
+### 145. Public upgrade passed and physical A1843 checked on 0.1.0.27
+
+In the second Windows 11 QEMU overlay, the installed 0.1.0.26 app got 0.1.0.27 from the canonical lab Stable manifest. Its built-in updater downloaded the signed installer over public HTTPS. The downloaded SHA-256 and pinned certificate matched the release. After installation, the app and the running 0.1.0.13 driver service matched the release hashes. The profile, sign-in registration and tray preference were preserved. The app relaunched in the tray and removed its completed download directory. Evidence is in `build/vm/update-0127-public`.
+
+On the main Windows system, the running app and driver service matched the 0.1.0.27 release. The physical A1843 kept the same Bluetooth instance and status OK. Windows HID returned `90-00-64` (100% without charging), and Free Magic showed 100%. The physical check at a lower reported charge is pending. The measurement is in `build/release-0127/hardware-battery.txt`.
+
+> Resume Free Magic from checkpoint 145. When the physical A1843 reports less than 100%, compare the Windows HID `0x90` report with the Free Magic 0.1.0.27 display and record both values. Preserve the working Bluetooth pairing.
