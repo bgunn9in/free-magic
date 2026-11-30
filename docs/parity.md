@@ -671,3 +671,11 @@ Record the Windows build, Free Magic version and filter version. In **Overview**
 - [ ] **Verify the saved pair.** Finish with Lightning unplugged and confirm ordinary Bluetooth typing through the existing pair. Record the starting and ending transport and the first unexpected key or UI behavior for any failed check. If Windows asks to pair again, stop the run and leave the saved device entry in place.
 
 > Resume Free Magic from checkpoint 130 when I am ready to test the physical A1843. Run the checklist with me, record the result and evidence for each step, and preserve the working Bluetooth pair.
+
+### 131. Free Magic 0.1.0.23 published to the lab channel
+
+The release includes the redesigned settings window, English and Russian tooltips, light and dark themes, and model names for Apple Magic Keyboard 2 devices. The installer reuses the 0.1.0.22 A1843 driver package. The embedded INF, CAT and SYS hashes match byte for byte. The installer is signed with Free Magic Local Test and matches the certificate pin in installed 0.1.0.22 lab builds.
+
+All six CTest checks passed in both configurations, along with the switcher regressions and updater cleanup test. GitHub Actions passed in Debug and Release. The four public release assets matched their local SHA-256 hashes after anonymous download. The native updater accepted the public installer using the pinned publisher and the expected version. The lab Stable manifest now points to this release. The production manifest stays at `0.0.0.0`. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.23) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46372930776)
+
+> Resume Free Magic from checkpoint 131. Verify the built-in 0.1.0.22 → 0.1.0.23 update through the public lab Stable channel in a QEMU overlay and compare the profile and downloaded installer cleanup. Preserve the physical A1843 Bluetooth pair.
