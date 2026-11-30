@@ -628,3 +628,13 @@ In the focused Windows Rich Edit control, `Left Option + A` selected all of `Fre
 The physical A1843 Bluetooth node remained OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The result, traces and screenshots are in `build/vm/modifier-125-usb-chord`.
 
 > Resume Free Magic from checkpoint 126. In an isolated QEMU guest, resume from S4 with virtual USB A1843 active, switch to the saved virtual Bluetooth pair, then verify `Left Option + A` and the following standalone `A`. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 127. USB-to-Bluetooth shortcut verified after hibernation
+
+The Windows 11 QEMU guest used both virtual A1843 transports and the saved `Left Option → Ctrl` profile. Power management for the guest's virtual Bluetooth radio was disabled for the run. Kernel-Power events 42 and 107 confirmed S4. After resume, the same Free Magic process still selected USB, and Raw Input received both edges of Left Ctrl from the USB A1843.
+
+Detaching virtual USB switched Free Magic to the saved Bluetooth connection. The guest still reported the same device as remembered, authenticated and connected, and the fixture key store hash matched the baseline. The profile bytes matched before hibernation and after the transition. Over Bluetooth, `Left Option + A` selected all of `Free Magic` in Windows Rich Edit. The next standalone `A` replaced the selection with `a` after Option was released. Raw Input recorded both `A` edges with Ctrl down during the shortcut and both with Ctrl up during the standalone press.
+
+On the host, the physical A1843 Bluetooth node remained OK. Its instance hash and the installed Free Magic executable hash matched the baseline. The report, traces and screenshots are in `build/vm/modifier-126-s4-usb-to-bt`.
+
+> Resume Free Magic from checkpoint 127. In an isolated QEMU guest, resume from S4 with the saved virtual Bluetooth A1843 active, then connect the virtual USB A1843. Verify the `Left Option + A` shortcut and following standalone `A` on USB. Preserve the physical A1843 Bluetooth pair on the host.
