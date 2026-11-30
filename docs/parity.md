@@ -704,4 +704,6 @@ The signed installer ran over 0.1.0.23 in a QEMU overlay with a virtual USB A184
 
 Anonymous downloads of all four release assets matched SHA-256. The 0.1.0.23 updater accepted the public HTTPS installer with the expected version and pinned publisher. The lab Stable manifest now offers 0.1.0.24. This guest run used the verified installer on a read-only ISO. The host Bluetooth instance remained the same and reported OK. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.24) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46384216720)
 
+In the installed app, clicking F16 on the map opened Function keys and focused F16. A change to F16 stayed in the draft after switching to Power. Discard restored the saved F16 state. A separate change saved from Power persisted on Function keys. The compact header can truncate the word “charging” in English. Power shows the complete reading.
+
 > Resume Free Magic from checkpoint 134. Record my everyday results on 0.1.0.24. On the next release, verify the new in-app download and signature progress on a guest with working HTTPS. Preserve the physical A1843 Bluetooth pair.
