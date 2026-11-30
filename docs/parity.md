@@ -715,3 +715,11 @@ Three active Bluetooth HID requests to the physical A1843 returned report `90-00
 The app now accepts a successful direct reading when the driver is still returning an older sample. A changed driver report can update the reading again. A failed direct read preserves the last available value, and a transport or address change starts a new Bluetooth reading. The regression covers 100% from the driver, 82% from a direct read, 81% from the driver, a read failure and a new connection. All six CTest checks passed in Debug and Release. The fix is in source for the next build.
 
 > Resume Free Magic from checkpoint 135. When the A1843 reports a lower charge over Bluetooth, compare the raw `0x90` reading and the app again. Preserve the saved Windows pairing.
+
+### 136. Free Magic 0.1.0.25 published to lab Stable
+
+Debug and Release passed all six CTest checks, including the regression for a stale Bluetooth battery reading. The updater cleanup and switcher tests passed. GitHub Actions passed both configurations. The four release assets matched their SHA-256 hashes after anonymous download. The updater accepted the public installer with the expected version and pinned certificate and rejected a wrong version and publisher. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.25) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46403908734)
+
+The signed installer upgraded 0.1.0.24 to 0.1.0.25 in a QEMU overlay with virtual USB A1843. The installer displayed progress and returned `0`. The saved profile matched, and the driver retained its original hash and passed the control probe. The guest had no usable virtual network adapter, so it installed the same verified file from a read-only ISO. The public HTTPS download passed separately. The lab manifest now offers 0.1.0.25. Evidence is in `build/vm/update-0125` and `build/release-0125`.
+
+> Resume Free Magic from checkpoint 136. Record the result of my in-app 0.1.0.24 → 0.1.0.25 update. Compare the app and a direct Bluetooth reading when the physical A1843 reports a lower charge. Preserve the working Windows pairing.
