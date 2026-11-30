@@ -638,3 +638,13 @@ Detaching virtual USB switched Free Magic to the saved Bluetooth connection. The
 On the host, the physical A1843 Bluetooth node remained OK. Its instance hash and the installed Free Magic executable hash matched the baseline. The report, traces and screenshots are in `build/vm/modifier-126-s4-usb-to-bt`.
 
 > Resume Free Magic from checkpoint 127. In an isolated QEMU guest, resume from S4 with the saved virtual Bluetooth A1843 active, then connect the virtual USB A1843. Verify the `Left Option + A` shortcut and following standalone `A` on USB. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 128. Bluetooth-to-USB shortcut verified after hibernation
+
+The Windows 11 guest entered S4 with the saved virtual Bluetooth A1843 active and the virtual USB keyboard detached. Power management was disabled for the guest's virtual Bluetooth radio. Kernel-Power events 42 and 107 confirmed S4. After resume, Windows received the mapped Left Ctrl press and release from the same Bluetooth HID collection.
+
+Connecting virtual USB switched Free Magic to USB within the same process. The guest Bluetooth link stayed connected, and the fixture key store and Free Magic profile hashes matched their baselines. Over USB, `Left Option + A` selected all of `Free Magic` in Windows Rich Edit. After Option was released, the next standalone `A` replaced the selection with `a`. Raw Input recorded both `A` edges with Ctrl down during the shortcut and both with Ctrl up during the standalone press.
+
+The physical A1843 Bluetooth node remained OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The report, traces and screenshots are in `build/vm/modifier-127-s4-bt-to-usb`.
+
+> Resume Free Magic from checkpoint 128. In one isolated QEMU session after S4, switch from the saved virtual Bluetooth A1843 to USB and back to Bluetooth. After each switch, verify `Left Option + A`, the next standalone `A`, and the saved profile. Preserve the physical A1843 Bluetooth pair on the host.
