@@ -598,3 +598,13 @@ QEMU powered off for S4. The test relaunched it with the same disk layer and rea
 The physical A1843 Bluetooth node stayed OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The result, serial traces and QMP events are in `build/vm/modifier-122-power`.
 
 > Resume Free Magic from checkpoint 123. Repeat the held `Left Option → Ctrl` test across S4 with the virtual Bluetooth A1843. Verify reconnection through the saved guest pair, then check Ctrl state and the first press and release. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 124. Held Left Ctrl cleared across Bluetooth hibernation
+
+Windows 11 ran in a separate QEMU layer with the virtual Bluetooth A1843 and the saved `Left Option → Ctrl` profile. The first report reached Windows after a mouse click in the guest. Windows reported Left Ctrl held when the observer requested S4. The fixture sent no key-up report before hibernation. QMP recorded `SUSPEND_DISK` and the deliberate wake through `system_reset`. Guest Kernel-Power events 42 and 107 confirmed S4 entry and resume.
+
+Windows restored its existing Bluetooth pair. The Bluetooth API reported the same device as remembered, authenticated and connected, and the fixture's key store hash matched the baseline. Left Ctrl was up both at the resume notification and on the unlocked desktop before new A1843 input. The first Left Option press and release reached Raw Input as Left Ctrl (`0x1D`) from the same Bluetooth HID collection, and the system key state went down and back up. Free Magic resumed with the same process and profile.
+
+The physical A1843 Bluetooth node remained OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The acceptance result and serial, QMP and fixture logs are in `build/vm/modifier-123-bt-power`.
+
+> Resume Free Magic from checkpoint 124. On the virtual Bluetooth A1843, verify that a shortcut using the saved `Left Option → Ctrl` mapping works after S4 and that the next plain key reaches Windows with Ctrl released. Preserve the physical A1843 Bluetooth pair on the host.
