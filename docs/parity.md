@@ -658,3 +658,16 @@ After each switch, `Left Option + A` selected all of `Free Magic` in Windows Ric
 On the host, the physical A1843 Bluetooth node remained OK. Its instance hash and the installed Free Magic executable hash matched the baseline. The result, traces and screenshots are in `build/vm/modifier-128-s4-round-trip`.
 
 > Resume Free Magic from checkpoint 129. Consolidate the virtual results from checkpoints 122–129 into a short acceptance checklist for the physical A1843 covering S4, modifier release and USB ↔ Bluetooth transitions. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 130. Physical A1843 acceptance checklist
+
+Checkpoints 122–129 passed in QEMU. The virtual Bluetooth radio used per-device power management disabled for the S4 runs. Record the hardware results when running the checklist below.
+
+Record the Windows build, Free Magic version and filter version. In **Overview**, confirm A1843 and an active filter. In **Keys**, save `Left Option → Ctrl`. Use the existing Bluetooth pair and a Lightning cable that carries data. In Notepad, use English input with Caps Lock off. Before a disconnect or hibernation, leave the caret at the end of `Free Magic` with the selection cleared. Return focus to Notepad with the mouse after recovery. The first plain `A` should append `a`. For each shortcut check, start with `Free Magic` again. `Left Option + A` should select all of it. Release both keys and press `A` alone. It should replace the selection with `a`.
+
+- [ ] **Disconnect while holding Option.** With Bluetooth active and Lightning unplugged, hold left Option and turn the A1843 off at its switch. For the USB trial, hold left Option and unplug Lightning. Release Option after the active link drops. If you have a spare keyboard, check that a plain `A` types `a` while the A1843 is disconnected. Restore input, then check that the first `A` from the A1843 types and that the shortcut sequence passes. If unplugging Lightning immediately brings up Bluetooth, record it as a transport switch.
+- [ ] **Hibernate on both transports.** Check that `powercfg /a` lists hibernation. Run once with Lightning unplugged and once with it connected. Enter `shutdown /h` in Run and click **OK** while holding left Option. Release Option once the PC has powered down. Wake the PC and test the first standalone `A`, then the shortcut sequence. Check that the same transport and profile returned. In the System log, confirm `TargetState=5` in Kernel-Power event 42 and `WakeFromState=5` in event 107.
+- [ ] **Switch after S4.** After the Bluetooth run, connect Lightning and then unplug it. After the USB run, unplug Lightning. Confirm the reported transport in **Overview** and repeat the shortcut sequence after each switch. Check `Left Option → Ctrl` in **Keys** at the end.
+- [ ] **Verify the saved pair.** Finish with Lightning unplugged and confirm ordinary Bluetooth typing through the existing pair. Record the starting and ending transport and the first unexpected key or UI behavior for any failed check. If Windows asks to pair again, stop the run and leave the saved device entry in place.
+
+> Resume Free Magic from checkpoint 130 when I am ready to test the physical A1843. Run the checklist with me, record the result and evidence for each step, and preserve the working Bluetooth pair.
