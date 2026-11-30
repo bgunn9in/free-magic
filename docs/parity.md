@@ -735,3 +735,13 @@ In an isolated Windows 11 QEMU overlay, the signed candidate was installed inter
 A separate post-update launch removed the completed download with standard file attributes and kept directories with a live owner or no owner marker. Files copied from the read-only ISO initially carried a read-only attribute that the downloader does not set.
 
 > Resume Free Magic from checkpoint 137. Publish the next test release and verify the in-app update from 0.1.0.25 over public HTTPS in QEMU. Check launch with the sign-in option enabled and disabled, tray behavior, and profile preservation. Preserve the physical A1843 Bluetooth pairing.
+
+### 138. Free Magic 0.1.0.26 published to lab Stable
+
+The release uses the Free Magic Local Test certificate and the byte-identical driver package from 0.1.0.25. Local and GitHub checks passed in Debug and Release. After anonymous download, all four assets matched their local hashes. The updater accepted the public HTTPS installer with the expected version and pinned publisher. The switcher opened from the downloaded ZIP after extraction to a path with spaces. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.26) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46429245202)
+
+In QEMU, the signed release from a read-only ISO updated the published 0.1.0.25 to 0.1.0.26 and returned `0`. Closing setup started one new Free Magic process in the same session with ordinary user rights. The tray setting hid its main window. The profile and startup entry matched their baselines. The app removed the completed update directory and kept the unrelated one. Evidence is in `build/vm/update-0126/serial.log`. The lab Stable manifest now offers 0.1.0.26.
+
+Opening the relaunched app from its tray icon showed the active filter, the virtual USB battery reading of 61%, and `Left Option → Ctrl`. The installed SYS kept its hash. See `build/vm/update-0126/driver-active-0126.png`.
+
+> Resume Free Magic from checkpoint 138. On a guest with working HTTPS, verify the full in-app update from published 0.1.0.25 to 0.1.0.26. Preserve the physical A1843 Bluetooth pairing.
