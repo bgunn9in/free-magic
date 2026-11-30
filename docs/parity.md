@@ -745,3 +745,11 @@ In QEMU, the signed release from a read-only ISO updated the published 0.1.0.25 
 Opening the relaunched app from its tray icon showed the active filter, the virtual USB battery reading of 61%, and `Left Option → Ctrl`. The installed SYS kept its hash. See `build/vm/update-0126/driver-active-0126.png`.
 
 > Resume Free Magic from checkpoint 138. On a guest with working HTTPS, verify the full in-app update from published 0.1.0.25 to 0.1.0.26. Preserve the physical A1843 Bluetooth pairing.
+
+### 139. Built-in public HTTPS update passed
+
+A second Windows 11 QEMU overlay started from published 0.1.0.25. The VirtIO network adapter came up after a guest restart with NetKVM installed. The guest received 0.1.0.26 from the canonical lab Stable manifest. **Check for updates → Download and install** fetched the public installer, whose SHA-256 and Authenticode signer matched the release.
+
+After guest UAC approval and setup completion, Free Magic 0.1.0.26 started in the tray in the same user session with `TokenElevation=0`. The installed executable matched the release hash. The saved keyboard profile and sign-in setting matched their baselines. The completed download directory was removed. Screenshots, serial output, QMP events, and CPU reset output are in `build/vm/update-0126-public`.
+
+> Resume Free Magic from checkpoint 139. Record everyday results from Free Magic 0.1.0.26 on my physical A1843, including the first launch after updating and the battery reading. Preserve the working Bluetooth pairing.
