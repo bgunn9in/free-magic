@@ -49,7 +49,7 @@ Setup checks for the `MagicKeyboard` driver service before changing the system. 
 
 ## Switch keyboard utilities
 
-Download the ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script, the signed 0.1.0.26 lab installer, and its public certificate. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Download the switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.26/FreeMagic-Switcher-0.1.0.26.zip)
+Download the ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script, the signed 0.1.0.27 lab installer, and its public certificate. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Download the switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.27/FreeMagic-Switcher-0.1.0.27.zip)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1

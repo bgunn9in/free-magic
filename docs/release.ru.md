@@ -49,7 +49,7 @@ $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Free
 
 ## Переключение между утилитами
 
-Скачайте ZIP, распакуйте его целиком и дважды щёлкните по `Switch-Keyboards.cmd` в Windows 11. В архиве есть PowerShell-скрипт, подписанный тестовый установщик 0.1.0.26 и его открытый сертификат. В меню можно включить Free Magic или Magic Utilities, выключить каждую по отдельности или обе сразу. При запуске скрипта из 64-разрядной Windows PowerShell параметр `-Action Status` показывает состояние приложений и драйверов без запроса UAC. [Скачать ZIP с переключателем](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.26/FreeMagic-Switcher-0.1.0.26.zip)
+Скачайте ZIP, распакуйте его целиком и дважды щёлкните по `Switch-Keyboards.cmd` в Windows 11. В архиве есть PowerShell-скрипт, подписанный тестовый установщик 0.1.0.27 и его открытый сертификат. В меню можно включить Free Magic или Magic Utilities, выключить каждую по отдельности или обе сразу. При запуске скрипта из 64-разрядной Windows PowerShell параметр `-Action Status` показывает состояние приложений и драйверов без запроса UAC. [Скачать ZIP с переключателем](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.27/FreeMagic-Switcher-0.1.0.27.zip)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1

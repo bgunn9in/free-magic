@@ -789,3 +789,11 @@ The signed Windows 11 x64 installer embeds the exact `0.1.0.13` driver package v
 At the start of the release, a direct Windows HID read of the physical A1843 still returned `90-00-64` (100% without charging). The running 0.1.0.26 app showed 100%, and the Bluetooth instance matched its baseline.
 
 > Resume Free Magic from checkpoint 143. Verify the signed 0.1.0.26 → 0.1.0.27 upgrade and the active 0.1.0.13 filter in QEMU, then publish to lab Stable.
+
+### 144. Free Magic 0.1.0.27 published to lab Stable
+
+The signed installer upgraded 0.1.0.26 over the virtual USB A1843 in an isolated Windows 11 QEMU guest. It returned `0`, kept the profile, Run entry and tray preference, and started Free Magic in the user session. The running service used the expected 0.1.0.13 SYS, the USB device stack reported the filter and the virtual keyboard typed `a`. The display refreshed from 61% to 56% while charging, as set by the fixture. Evidence is in `build/vm/update-0127`.
+
+All four release assets matched their SHA-256 after anonymous download. The updater accepted the public HTTPS installer with the expected version and publisher pin. The downloaded ZIP opened the switcher from a path with spaces. Debug and Release passed on GitHub Actions. The lab Stable manifest now offers 0.1.0.27. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.27) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46505268429)
+
+> Resume Free Magic from checkpoint 144. Run the built-in public HTTPS upgrade in the second QEMU guest from 0.1.0.26 and verify the installed 0.1.0.13 filter, profile and download cleanup.
