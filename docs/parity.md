@@ -648,3 +648,13 @@ Connecting virtual USB switched Free Magic to USB within the same process. The g
 The physical A1843 Bluetooth node remained OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The report, traces and screenshots are in `build/vm/modifier-127-s4-bt-to-usb`.
 
 > Resume Free Magic from checkpoint 128. In one isolated QEMU session after S4, switch from the saved virtual Bluetooth A1843 to USB and back to Bluetooth. After each switch, verify `Left Option + A`, the next standalone `A`, and the saved profile. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 129. Bluetooth → USB → Bluetooth round trip verified after hibernation
+
+Windows 11 ran in one isolated QEMU session with the saved `Left Option → Ctrl` profile. Power management was disabled on the guest's virtual Bluetooth radio. Kernel-Power events 42 and 107 confirmed S4 entry and resume. Windows first received both edges of Left Ctrl from the saved Bluetooth A1843. Attaching virtual USB switched Free Magic to USB. Detaching it returned input to the same Bluetooth HID collection through the existing pair.
+
+After each switch, `Left Option + A` selected all of `Free Magic` in Windows Rich Edit. After Option was released, the next standalone `A` replaced the selection with `a`. Raw Input reported both edges of the standalone key with Left Ctrl up and identified the intended transport in each trial. Free Magic kept the same process and profile bytes. The fixture key store hash matched before and after the run. QMP briefly timed out while opening the test field for the second trial. The guest session and Free Magic process carried through the retry.
+
+On the host, the physical A1843 Bluetooth node remained OK. Its instance hash and the installed Free Magic executable hash matched the baseline. The result, traces and screenshots are in `build/vm/modifier-128-s4-round-trip`.
+
+> Resume Free Magic from checkpoint 129. Consolidate the virtual results from checkpoints 122–129 into a short acceptance checklist for the physical A1843 covering S4, modifier release and USB ↔ Bluetooth transitions. Preserve the physical A1843 Bluetooth pair on the host.
