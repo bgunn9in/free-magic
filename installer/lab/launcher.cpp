@@ -1,15 +1,21 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commctrl.h>
 #include <shlobj.h>
 #include <winternl.h>
 
+#include <atomic>
+#include <cwchar>
 #include <filesystem>
+#include <future>
 #include <string>
 #include <string_view>
 
 #include "../../src/command_line.h"
 
 namespace fs = std::filesystem;
+
+enum class InstallStage { preparing, installing, cleaning };
 
 static bool test_signing_active()
 {
@@ -39,7 +45,7 @@ static bool extract(WORD id, const fs::path& path)
     return ok;
 }
 
-static DWORD install(const fs::path& stage, const fs::path& logPath)
+static DWORD install(const fs::path& stage, const fs::path& logPath, std::atomic<InstallStage>* progress)
 {
     const wchar_t* files[] = {
         L"FreeMagic.exe", L"Setup.ps1", L"Version.txt", L"Driver\\FreeMagicFilter.inf",
@@ -75,6 +81,7 @@ static DWORD install(const fs::path& stage, const fs::path& logPath)
     startup.hStdOutput = log;
     startup.hStdError = log;
     PROCESS_INFORMATION process{};
+    if (progress) progress->store(InstallStage::installing, std::memory_order_relaxed);
     const BOOL created = CreateProcessW(powershell.c_str(), command.data(), nullptr, nullptr, TRUE,
         CREATE_NO_WINDOW, nullptr, stage.c_str(), &startup, &process);
     CloseHandle(input);
@@ -89,12 +96,94 @@ static DWORD install(const fs::path& stage, const fs::path& logPath)
     return result;
 }
 
+static DWORD install_bundle(const fs::path& stage, const fs::path& logPath, std::atomic<InstallStage>* progress = nullptr)
+{
+    DWORD result = ERROR_GEN_FAILURE;
+    try { result = install(stage, logPath, progress); } catch (...) {}
+    if (progress) progress->store(InstallStage::cleaning, std::memory_order_relaxed);
+    std::error_code error;
+    fs::remove_all(stage, error);
+    return result;
+}
+
+struct InstallProgress {
+    bool russian;
+    std::atomic<InstallStage> stage{InstallStage::preparing};
+    std::future<DWORD> work;
+    InstallStage displayed = InstallStage::preparing;
+    DWORD result = ERROR_GEN_FAILURE;
+
+    const wchar_t* text(const wchar_t* ru, const wchar_t* en) const {
+        return russian ? ru : en;
+    }
+
+    const wchar_t* instruction(InstallStage step) const {
+        switch (step) {
+        case InstallStage::installing:
+            return text(L"Установка приложения и драйвера…", L"Installing the app and driver…");
+        case InstallStage::cleaning:
+            return text(L"Завершение установки…", L"Finishing installation…");
+        default:
+            return text(L"Подготовка к установке…", L"Preparing installation…");
+        }
+    }
+};
+
+static HRESULT CALLBACK show_install_progress(HWND window, UINT message, WPARAM, LPARAM, LONG_PTR context)
+{
+    auto& progress = *reinterpret_cast<InstallProgress*>(context);
+    if (message == TDN_CREATED) {
+        SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
+        SendMessageW(window, TDM_ENABLE_BUTTON, IDCLOSE, FALSE);
+    } else if (message == TDN_BUTTON_CLICKED && progress.work.valid()) {
+        return S_FALSE;
+    } else if (message == TDN_TIMER && progress.work.valid()) {
+        if (progress.work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            progress.result = progress.work.get();
+            const bool installed = progress.result == ERROR_SUCCESS || progress.result == ERROR_SUCCESS_REBOOT_REQUIRED;
+            const auto title = installed ? progress.text(L"Free Magic установлена", L"Free Magic is installed")
+                : progress.text(L"Установка завершилась с ошибкой", L"Installation failed");
+            wchar_t error[256]{};
+            const wchar_t* details = progress.text(L"Закройте установщик и откройте Free Magic через меню «Пуск».",
+                L"Close setup, then open Free Magic from Start.");
+            if (!installed) {
+                std::swprintf(error, ARRAYSIZE(error), progress.text(
+                    L"Код ошибки: %lu. Журнал Free Magic Lab Update.log находится в папке Program Files.",
+                    L"Error code: %lu. See Free Magic Lab Update.log in Program Files."), progress.result);
+                details = error;
+            } else if (progress.result == ERROR_SUCCESS_REBOOT_REQUIRED) {
+                details = progress.text(L"Перезапустите Windows, чтобы завершить обновление драйвера.",
+                    L"Restart Windows to finish updating the driver.");
+            }
+            SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, FALSE, 0);
+            SendMessageW(window, TDM_SET_MARQUEE_PROGRESS_BAR, FALSE, 0);
+            SendMessageW(window, TDM_SET_PROGRESS_BAR_STATE, installed ? PBST_NORMAL : PBST_ERROR, 0);
+            SendMessageW(window, TDM_SET_PROGRESS_BAR_POS, 100, 0);
+            SendMessageW(window, TDM_SET_ELEMENT_TEXT, TDE_MAIN_INSTRUCTION, reinterpret_cast<LPARAM>(title));
+            SendMessageW(window, TDM_SET_ELEMENT_TEXT, TDE_CONTENT, reinterpret_cast<LPARAM>(details));
+            SendMessageW(window, TDM_ENABLE_BUTTON, IDCLOSE, TRUE);
+        } else {
+            const auto step = progress.stage.load(std::memory_order_relaxed);
+            if (step != progress.displayed) {
+                SendMessageW(window, TDM_SET_ELEMENT_TEXT, TDE_MAIN_INSTRUCTION,
+                    reinterpret_cast<LPARAM>(progress.instruction(step)));
+                progress.displayed = step;
+            }
+        }
+    }
+    return S_OK;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
 {
     const bool quiet = free_magic::trim_command_line(arguments) == L"--quiet";
+    InstallProgress progress{PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN};
+    const auto installerTitle = progress.text(L"Установка Free Magic", L"Free Magic setup");
     if (!test_signing_active()) {
-        if (!quiet) MessageBoxW(nullptr, L"Use this installer in a Windows test system with test signing enabled "
-            L"and memory integrity off.", L"Free Magic lab setup", MB_OK | MB_ICONINFORMATION);
+        if (!quiet) MessageBoxW(nullptr, progress.text(
+            L"Для тестовой сборки нужен тестовый режим Windows с выключенной целостностью памяти.",
+            L"Use this installer in a Windows test system with test signing enabled and memory integrity off."),
+            installerTitle, MB_OK | MB_ICONINFORMATION);
         return 10;
     }
     GUID id{};
@@ -106,16 +195,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
     CoTaskMemFree(folder);
     const auto stage = base / (std::wstring(L"Free Magic QA ") + suffix);
     if (!CreateDirectoryW(stage.c_str(), nullptr)) return 13;
-    const DWORD result = install(stage, base / L"Free Magic Lab Update.log");
-    std::error_code error;
-    fs::remove_all(stage, error);
-    if (!quiet && result == 3010) {
-        MessageBoxW(nullptr, L"Free Magic is installed. Restart Windows to finish updating the driver.",
-            L"Free Magic lab setup", MB_OK | MB_ICONINFORMATION);
-    } else if (!quiet && result) {
+    const auto logPath = base / L"Free Magic Lab Update.log";
+    if (quiet) return static_cast<int>(install_bundle(stage, logPath));
+
+    try {
+        progress.work = std::async(std::launch::async, [&] { return install_bundle(stage, logPath, &progress.stage); });
+    } catch (...) {
+        progress.result = install_bundle(stage, logPath);
+    }
+    if (progress.work.valid()) {
+        TASKDIALOGCONFIG dialog{sizeof(dialog)};
+        dialog.dwFlags = TDF_CALLBACK_TIMER | TDF_SHOW_MARQUEE_PROGRESS_BAR;
+        dialog.dwCommonButtons = TDCBF_CLOSE_BUTTON;
+        dialog.pszWindowTitle = installerTitle;
+        dialog.pszMainInstruction = progress.instruction(InstallStage::preparing);
+        dialog.pszContent = progress.text(L"Сохранённый профиль и настройки сохранятся.", L"Your saved profile and settings are kept.");
+        dialog.pfCallback = show_install_progress;
+        dialog.lpCallbackData = reinterpret_cast<LONG_PTR>(&progress);
+        TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
+        if (!progress.work.valid()) return static_cast<int>(progress.result);
+        progress.result = progress.work.get();
+    }
+
+    const auto result = progress.result;
+    if (result == ERROR_SUCCESS_REBOOT_REQUIRED) {
+        MessageBoxW(nullptr, progress.text(L"Free Magic установлена. Перезапустите Windows, чтобы обновить драйвер.",
+            L"Free Magic is installed. Restart Windows to finish updating the driver."), installerTitle, MB_OK | MB_ICONINFORMATION);
+    } else if (result) {
         const auto message = L"Free Magic lab setup exited with code " + std::to_wstring(result) +
             L". See Free Magic Lab Update.log in Program Files.";
-        MessageBoxW(nullptr, message.c_str(), L"Free Magic lab setup", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, message.c_str(), installerTitle, MB_OK | MB_ICONERROR);
+    } else {
+        MessageBoxW(nullptr, progress.text(L"Free Magic установлена. Откройте её через меню «Пуск».",
+            L"Free Magic is installed. Open it from Start."), installerTitle, MB_OK | MB_ICONINFORMATION);
     }
     return static_cast<int>(result);
 }

@@ -81,6 +81,10 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     if (id >= first_suspend_id && id < first_suspend_id + suspendHints.size()) return suspendHints[id - first_suspend_id];
     if (id >= first_wake_id && id < first_wake_id + wakeHints.size()) return wakeHints[id - first_wake_id];
     if (id >= first_extended_id && id < first_extended_id + extendedHints.size()) return extendedHints[id - first_extended_id];
+    if (id >= first_profile_function_id && id < profile_eject_id)
+        return {L"Открывает настройки этой F-клавиши.", L"Opens the settings for this function key."};
+    if (id == profile_eject_id) return {L"Открывает назначение клавиши Eject.", L"Opens the Eject key assignment."};
+    if (id == profile_clear_id) return {L"Открывает назначение клавиши Clear.", L"Opens the Clear key assignment."};
     if (id >= IDC_MOD_FIRST && id < IDC_MOD_FIRST + modifiableKeyCount) {
         return {L"Выбирает физическую клавишу. Её действие можно поменять в списке «Назначение».",
                 L"Selects a physical key. Use the Assignment list to change what it does."};
@@ -97,10 +101,12 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
         return {L"Позволяет выбрать файл или приложение из списка Windows.", L"Lets you choose a file or an app from Windows."};
     switch (id) {
     case save_id: return {L"Сохраняет настройки в текущий профиль.", L"Saves the changes to your current profile."};
+    case discard_profile_id: return {L"Возвращает сохранённые назначения на всех вкладках.", L"Restores the saved assignments across all pages."};
     case IDCANCEL: return {L"Закрывает окно.", L"Closes this window."};
     case defaults_id: return {L"Показывает исходные назначения. Примените их кнопкой «Сохранить».", L"Loads the default assignments into the editor. Select Save to apply them."};
     case nav_overview_id: return {L"Показывает подключение, заряд и сохранённый профиль.", L"Shows the connection, battery and saved profile."};
-    case nav_keys_id: case overview_edit_id: return {L"Открывает настройки модификаторов и функциональных клавиш.", L"Opens the modifier and function key editor."};
+    case nav_keys_id: case overview_edit_id: return {L"Открывает карту клавиш и редактор модификаторов.", L"Opens the keyboard map and modifier editor."};
+    case nav_functions_id: return {L"Открывает настройки F-клавиш, Fn, Eject и Clear.", L"Opens settings for function keys, Fn, Eject and Clear."};
     case nav_power_id: return {L"Открывает настройки заряда, оповещений и сна A1843.", L"Opens battery, alert and keyboard sleep settings."};
     case nav_preferences_id: return {L"Открывает язык, оформление и настройки приложения.", L"Opens language, appearance and app settings."};
     case fn_lock_id: return {L"Даёт F1–F12 мультимедийные действия без Fn. Fn возвращает F-клавиши. Fn + Esc переключает режим, если ему не назначена Pause.",
@@ -114,7 +120,8 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     case clear_id: return {L"Выберите действие клавиши Clear над цифровым блоком.", L"Choose what the Clear key above the keypad does."};
     case modifier_assignment_id: return {L"Меняет действие выделенной физической клавиши. Нажмите «Сохранить» для применения.", L"Changes what the selected physical key does. Select Save to apply it."};
     case modifier_menu_id: return {L"Открывает готовые пресеты и перестановку ролей модификаторов.", L"Opens presets and swaps for modifier roles."};
-    case keymap_id: return {L"Показывает действия клавиш с текущими назначениями, с Fn и без него.", L"Shows the current key actions with and without Fn."};
+    case keymap_id: case profile_keymap_id: case function_keymap_id:
+        return {L"Показывает действия клавиш с Fn и без него, включая черновик.", L"Shows actions with and without Fn, including unsaved changes."};
     case refresh_battery_id: case battery_power_id: return {L"Запрашивает свежее показание заряда у клавиатуры.", L"Requests a fresh battery reading from the keyboard."};
     case battery_id: return {L"Настраивает пороги заряда, окна и уведомления Windows.", L"Sets battery thresholds, dialogs and Windows notifications."};
     case suspend_keyboard_id: return {L"Усыпляет A1843 по Bluetooth. Нажатие клавиши возобновляет связь.", L"Puts the A1843 to sleep over Bluetooth. Press a key to wake it."};

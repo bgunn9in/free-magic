@@ -1,4 +1,5 @@
 #include "settings_appearance.h"
+#include "profile_keyboard_layout.h"
 
 #include <dwmapi.h>
 #include <array>
@@ -169,6 +170,29 @@ void SettingsAppearance::paint(HWND window, HDC target) const
     if (!target) EndPaint(window, &draw);
 }
 
+void SettingsAppearance::paint_profile_keyboard(HDC dc) const
+{
+    const int previous = SaveDC(dc);
+    if (!previous) return;
+    const auto rect = [this](ProfileKeyPosition position) {
+        return RECT{scale(position.x), scale(position.y), scale(position.x + position.width), scale(position.y + position.height)};
+    };
+    const auto& colors = darkTheme ? darkPalette : lightPalette;
+    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : colors.border;
+    const auto fill = highContrast ? GetSysColor(COLOR_BTNFACE) : colors.background;
+    rounded(dc, rect(profileKeyboardPlate), fill, edge, scale(12));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, highContrast ? GetSysColor(COLOR_BTNTEXT) : colors.muted);
+    if (keyLegend) SelectObject(dc, keyLegend);
+    visit_profile_keys([&](const ProfileKey& key, ProfileKeyPosition position) {
+        if (key.kind != ProfileKeyKind::fixed) return;
+        auto keyRect = rect(position);
+        rounded(dc, keyRect, highContrast ? fill : colors.surface, edge, scale(6));
+        DrawTextW(dc, key.legend, -1, &keyRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    });
+    RestoreDC(dc, previous);
+}
+
 bool SettingsAppearance::paint_combo(HWND combo, HDC dc) const
 {
     if (highContrast) return false;
@@ -230,7 +254,7 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     const int previous = SaveDC(dc);
     if (!previous) return CDRF_DODEFAULT;
     SetBkMode(dc, TRANSPARENT);
-    FillRect(dc, &draw.rc, card ? card : GetSysColorBrush(COLOR_BTNFACE));
+    FillRect(dc, &draw.rc, canvas ? canvas : GetSysColorBrush(COLOR_BTNFACE));
     const bool pressed = (draw.uItemState & CDIS_SELECTED) != 0;
     const bool hot = (draw.uItemState & CDIS_HOT) != 0;
     const bool systemHighlighted = selected || custom || hot || pressed;
@@ -250,21 +274,25 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     rounded(dc, face, fill, edge, scale(8));
 
     auto legend = face;
-    legend.top += scale(7);
-    legend.bottom = legend.top + scale(17);
+    if (role) {
+        legend.top += scale(2);
+        legend.bottom = legend.top + scale(15);
+    }
     auto assigned = face;
     assigned.top = legend.bottom + scale(1);
-    assigned.bottom -= scale(5);
+    assigned.bottom -= scale(2);
     InflateRect(&legend, -scale(3), 0);
     InflateRect(&assigned, -scale(3), 0);
     const UINT format = DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
     const auto systemText = GetSysColor(systemHighlighted ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT);
     if (keyLegend) SelectObject(dc, keyLegend);
-    SetTextColor(dc, highContrast ? systemText : colors.muted);
+    SetTextColor(dc, highContrast ? systemText : role ? colors.muted : colors.ink);
     DrawTextW(dc, key, -1, &legend, format);
-    if (keyRole) SelectObject(dc, keyRole);
-    SetTextColor(dc, highContrast ? systemText : (custom || selected) ? colors.link : colors.ink);
-    DrawTextW(dc, role, -1, &assigned, format);
+    if (role) {
+        if (keyRole) SelectObject(dc, keyRole);
+        SetTextColor(dc, highContrast ? systemText : (custom || selected) ? colors.link : colors.ink);
+        DrawTextW(dc, role, -1, &assigned, format);
+    }
     if (focused) {
         InflateRect(&face, -scale(3), -scale(3));
         DrawFocusRect(dc, &face);

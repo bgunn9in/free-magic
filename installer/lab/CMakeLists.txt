@@ -36,6 +36,9 @@ set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/bundle.rc" PROPERTIES O
 
 add_executable(FreeMagicSetup WIN32 launcher.cpp "${CMAKE_CURRENT_BINARY_DIR}/bundle.rc")
 target_compile_features(FreeMagicSetup PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(FreeMagicSetup PRIVATE /utf-8)
+endif()
 set_property(TARGET FreeMagicSetup PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
 target_link_options(FreeMagicSetup PRIVATE /MANIFEST:NO)
-target_link_libraries(FreeMagicSetup PRIVATE shell32 ole32)
+target_link_libraries(FreeMagicSetup PRIVATE shell32 ole32 comctl32)

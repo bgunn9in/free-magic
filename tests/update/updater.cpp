@@ -1,4 +1,5 @@
 #include "update_install.h"
+#include "update_check.h"
 
 #include <iostream>
 
@@ -19,7 +20,12 @@ int wmain(int argc, wchar_t* argv[])
         accepted = free_magic::verify_update_installer(argv[2], handle, argv[3], argv[4]);
         if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
     } else if (mode == L"download" || mode == L"launch") {
-        auto installer = free_magic::UpdateInstaller::download(argv[2], argv[3], argv[4]);
+        std::atomic<int> progress{free_magic::update_size_unknown};
+        auto installer = free_magic::UpdateInstaller::download(argv[2], argv[3], argv[4], &progress);
+        if (installer && progress.load(std::memory_order_relaxed) != free_magic::update_verifying) {
+            std::wcerr << L"The installer was accepted without reporting signature verification.\n";
+            return 1;
+        }
         accepted = mode == L"launch" ? free_magic::UpdateInstaller::launch(nullptr, std::move(installer)) : installer != nullptr;
     } else return 2;
     std::wcout << (accepted ? L"ACCEPT" : L"REJECT") << L'\n';

@@ -7,7 +7,7 @@ namespace free_magic {
 
 enum class SettingsLabel : int { card = 400, canvas, muted, device, connection, notice, muted_card };
 enum class SettingsButton { secondary, card_action, primary, toggle, battery, navigation, selected_navigation };
-enum class SettingsPage { overview, keys, power, preferences, shared };
+enum class SettingsPage { overview, keys, functions, power, preferences, shared };
 enum class SettingsTheme : DWORD { system, light, dark };
 
 struct SettingsAppearance {
@@ -28,8 +28,10 @@ struct SettingsAppearance {
     void apply_theme(HWND window, SettingsTheme theme);
     int scale(int pixels) const;
     bool system_colors() const { return highContrast; }
+    HFONT key_legend_font() const { return keyLegend; }
     HBRUSH label_brush(HDC dc, SettingsLabel role) const;
     void paint(HWND window, HDC target = nullptr) const;
+    void paint_profile_keyboard(HDC dc) const;
     bool paint_combo(HWND combo, HDC dc) const;
     void draw_combo_choice(const DRAWITEMSTRUCT& item) const;
     LRESULT draw_button(const NMCUSTOMDRAW& draw, SettingsButton kind, unsigned percent) const;

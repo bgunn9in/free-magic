@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -18,8 +19,8 @@ public:
     ~UpdateInstaller();
 
     static std::unique_ptr<UpdateInstaller> download(std::wstring_view url, std::wstring_view version,
-                                                      std::wstring_view publisher);
-    static bool launch(HWND parent, std::unique_ptr<UpdateInstaller> installer);
+                                                      std::wstring_view publisher, std::atomic<int>* progress = nullptr);
+    static bool launch(HWND parent, std::unique_ptr<UpdateInstaller> installer, DWORD* failure = nullptr);
     static void cleanupAbandoned();
 
 private:

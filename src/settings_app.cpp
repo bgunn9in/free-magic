@@ -17,6 +17,7 @@
 #include "battery_alerts.h"
 #include "command_line.h"
 #include "keyboard_models.h"
+#include "profile_keyboard_layout.h"
 #include "resource.h"
 #include "settings_appearance.h"
 #include "settings_hints.h"
@@ -118,21 +119,14 @@ static_assert(modifier_keys.size() == modifiableKeyCount);
 constexpr std::array modifier_roles{L"—", L"Ctrl", L"Shift", L"Alt", L"Win", L"Caps", L"Fn", L"Меню", L"Copilot", L"Выкл.", L"Insert"};
 static_assert(modifier_roles.size() + 1 == modifier_labels.size());
 
-struct ModifierTile {
-    int x;
-    int y;
-    int width;
-    const wchar_t* legend;
-};
-
-constexpr std::array<ModifierTile, modifiableKeyCount> modifier_tiles{{
-    {358, 158, 74, L"Ctrl"}, {278, 158, 74, L"Shift"},
-    {438, 158, 74, L"Option"}, {518, 158, 74, L"⌘ Cmd"},
-    {930, 158, 74, L"Ctrl"}, {690, 158, 74, L"Shift"},
-    {850, 158, 74, L"Option"}, {770, 158, 74, L"⌘ Cmd"},
-    {198, 158, 74, L"Caps Lock"}, {610, 158, 74, L"Fn"},
-}};
-constexpr std::array<std::size_t, modifiableKeyCount> modifier_tab_order{8, 1, 0, 2, 3, 9, 5, 7, 6, 4};
+constexpr auto modifier_legends = [] {
+    std::array<const wchar_t*, modifiableKeyCount> legends{};
+    visit_profile_keys([&](const ProfileKey& key, ProfileKeyPosition) {
+        if (key.kind == ProfileKeyKind::modifier) legends[key.index] = key.legend;
+    });
+    return legends;
+}();
+constexpr int profileFunctionCount = 19;
 constexpr std::array battery_labels = {L"Критический заряд A1843", L"Низкий заряд A1843", L"A1843 заряжена"};
 constexpr ULONGLONG batteryReminderDelay = 15ULL * 60 * 10'000'000;
 constexpr std::array launch_values = {L"AppF16", L"AppF17", L"AppF18", L"AppF19"};
@@ -202,9 +196,11 @@ enum ControlId : int { save_id = IDOK, defaults_id = 100, fn_lock_id, eject_id, 
                        settings_menu_id, registry_storage_id, ini_storage_id, reset_preferences_id, update_settings_id,
                        check_update_id, start_minimized_id, splash_id, advanced_config_id, first_theme_id,
                        first_language_id = first_theme_id + static_cast<int>(theme_labels.size()), web_update_id = 298,
-                       nav_overview_id = 500, nav_keys_id, nav_power_id, nav_preferences_id, overview_edit_id,
-                       modifier_assignment_id, language_picker_id, theme_picker_id, battery_power_id, power_menu_id };
-constexpr std::array page_labels{L"Обзор", L"Клавиши", L"Питание", L"Настройки"};
+                       nav_overview_id = 500, nav_keys_id, nav_functions_id, nav_power_id, nav_preferences_id, overview_edit_id,
+                       modifier_assignment_id, language_picker_id, theme_picker_id, battery_power_id, power_menu_id,
+                       discard_profile_id, profile_keymap_id, function_keymap_id, first_profile_function_id = 600,
+                       profile_eject_id = first_profile_function_id + profileFunctionCount, profile_clear_id };
+constexpr std::array page_labels{L"Обзор", L"Клавиши", L"F-клавиши", L"Питание", L"Настройки"};
 static_assert(first_language_id + settingsLocales.size() <= web_update_id);
 
 #include "settings_hint_text.inc"
@@ -510,6 +506,63 @@ INT_PTR CALLBACK battery_alert_dialog(HWND dialog, UINT message, WPARAM wp, LPAR
 
 using LaunchPaths = std::array<std::wstring, launch_values.size()>;
 
+enum class ProfileWriteResult { saved, failed, rollback_failed };
+
+ProfileWriteResult store_profile_changes(LaunchPaths& saved, const LaunchPaths& draft,
+                                         const auto& write_target, const auto& write_profile)
+{
+    std::array<bool, launch_values.size()> written{};
+    const auto rollback = [&] {
+        auto result = ProfileWriteResult::failed;
+        for (std::size_t i = written.size(); i-- > 0;) {
+            if (written[i] && !write_target(i, saved[i])) {
+                saved[i] = draft[i];
+                result = ProfileWriteResult::rollback_failed;
+            }
+        }
+        return result;
+    };
+    for (std::size_t i = 0; i < draft.size(); ++i) {
+        if (saved[i] == draft[i]) continue;
+        if (!write_target(i, draft[i])) return rollback();
+        written[i] = true;
+    }
+    if (!write_profile()) return rollback();
+    saved = draft;
+    return ProfileWriteResult::saved;
+}
+
+bool test_profile_writes()
+{
+    const LaunchPaths previous{L"old16", L"old17"};
+    const LaunchPaths draft{L"new16", L"new17"};
+    auto saved = previous;
+    auto storage = previous;
+    bool profileWritten = false;
+    const auto write = [&](std::size_t i, const std::wstring& path) {
+        storage[i] = path;
+        return true;
+    };
+    const auto rejectSecond = [&](std::size_t i, const std::wstring& path) {
+        return i != 1 && write(i, path);
+    };
+    const auto acceptProfile = [&] { return profileWritten = true; };
+    const auto rejectProfile = [] { return false; };
+
+    if (store_profile_changes(saved, draft, rejectSecond, acceptProfile) != ProfileWriteResult::failed ||
+        saved != previous || storage != previous || profileWritten) return false;
+    if (store_profile_changes(saved, draft, write, rejectProfile) != ProfileWriteResult::failed ||
+        saved != previous || storage != previous) return false;
+
+    const auto rejectRollback = [&](std::size_t i, const std::wstring& path) {
+        return (i != 0 || path != previous[0]) && write(i, path);
+    };
+    if (store_profile_changes(saved, draft, rejectRollback, rejectProfile) != ProfileWriteResult::rollback_failed ||
+        saved != storage || saved[0] != draft[0] || saved[1] != previous[1]) return false;
+    return store_profile_changes(saved, draft, write, acceptProfile) == ProfileWriteResult::saved &&
+        saved == draft && storage == draft && profileWritten;
+}
+
 constexpr bool valid_installed_app(std::wstring_view app)
 {
     if (app.empty() || app.size() >= launch_path_limit - installed_app_prefix.size() ||
@@ -684,6 +737,7 @@ INT_PTR CALLBACK launch_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp)
     if (message == WM_INITDIALOG) {
         translateSettingsDialog(dialog);
         attach_settings_hints(dialog);
+        SetDlgItemTextW(dialog, IDOK, tr(L"Готово"));
         SetWindowLongPtrW(dialog, DWLP_USER, lp);
         const auto& paths = *reinterpret_cast<const LaunchPaths*>(lp);
         for (int i = 0; i < static_cast<int>(paths.size()); ++i) {
@@ -838,12 +892,67 @@ struct UpdateRequest {
     }
 };
 
+INT_PTR CALLBACK update_progress_dialog(HWND dialog, UINT message, WPARAM wparam, LPARAM)
+{
+    if (message == WM_INITDIALOG) {
+        translateSettingsDialog(dialog);
+        SendDlgItemMessageW(dialog, IDC_UPDATE_PROGRESS_BAR, PBM_SETMARQUEE, TRUE, 0);
+        return TRUE;
+    }
+    if (message == WM_CLOSE || (message == WM_COMMAND && LOWORD(wparam) == IDCANCEL)) {
+        ShowWindow(dialog, SW_HIDE);
+        return TRUE;
+    }
+    return FALSE;
+}
+
 struct ApplicationUpdates {
     UpdateOptions options;
     ULONGLONG lastCheck = 0;
     UpdateRequest requested;
     std::future<UpdateRelease> request;
     std::future<std::unique_ptr<UpdateInstaller>> download;
+    std::shared_ptr<std::atomic<int>> downloadProgress;
+    HWND progressWindow = nullptr;
+    int displayedProgress = update_size_unknown;
+    bool launching = false;
+
+    void show_progress(HWND window) {
+        if (!progressWindow) {
+            const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_PROGRESS_CLASS};
+            if (!InitCommonControlsEx(&controls)) return;
+            progressWindow = CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_UPDATE_PROGRESS),
+                IsWindowVisible(window) ? window : nullptr, update_progress_dialog, 0);
+            displayedProgress = update_size_unknown;
+        }
+        if (progressWindow) {
+            refresh_progress();
+            ShowWindow(progressWindow, SW_SHOWNORMAL);
+            SetForegroundWindow(progressWindow);
+        }
+    }
+
+    void refresh_progress() {
+        if (!progressWindow || !downloadProgress) return;
+        const int progress = downloadProgress->load(std::memory_order_relaxed);
+        if (progress == displayedProgress) return;
+        const auto bar = GetDlgItem(progressWindow, IDC_UPDATE_PROGRESS_BAR);
+        if ((displayedProgress < 0) != (progress < 0)) {
+            const auto style = GetWindowLongPtrW(bar, GWL_STYLE);
+            SendMessageW(bar, PBM_SETMARQUEE, FALSE, 0);
+            SetWindowLongPtrW(bar, GWL_STYLE, progress < 0 ? style | PBS_MARQUEE : style & ~PBS_MARQUEE);
+            if (progress < 0) SendMessageW(bar, PBM_SETMARQUEE, TRUE, 0);
+        }
+        if (progress >= 0) SendMessageW(bar, PBM_SETPOS, progress, 0);
+        std::wstring status = tr(progress == update_verifying ? L"Проверка подписи и версии…" : L"Скачивание установщика…");
+        if (progress >= 0) status += L" " + std::to_wstring(progress) + L"%";
+        SetDlgItemTextW(progressWindow, IDC_UPDATE_PROGRESS_STATUS, status.c_str());
+        displayedProgress = progress;
+    }
+
+    void close_progress() {
+        if (const auto dialog = std::exchange(progressWindow, nullptr)) DestroyWindow(dialog);
+    }
 
     void load() {
         wchar_t saved[2053]{};
@@ -878,7 +987,11 @@ struct ApplicationUpdates {
     }
 
     void start(HWND window, bool manual) {
-        if (download.valid()) return;
+        if (launching) return;
+        if (download.valid()) {
+            if (manual) show_progress(window);
+            return;
+        }
         const auto feed = update_feed(options);
         if (feed.empty()) {
             if (manual) MessageBoxW(window, tr(L"Укажите HTTPS-адрес канала в настройках обновлений."),
@@ -909,14 +1022,42 @@ struct ApplicationUpdates {
         }
     }
 
-    void poll(HWND window) {
+    template<class ConfirmInstall>
+    void poll(HWND window, bool canCheck, ConfirmInstall confirmInstall) {
+        if (launching) return;
         if (download.valid()) {
+            refresh_progress();
             if (download.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-            if (!UpdateInstaller::launch(window, download.get())) {
-                MessageBoxW(window, tr(L"Не удалось скачать, проверить или запустить установщик."), L"Free Magic", MB_OK | MB_ICONWARNING);
+            auto installer = download.get();
+            if (!installer) {
+                const bool verifying = downloadProgress->load(std::memory_order_relaxed) == update_verifying;
+                close_progress();
+                downloadProgress.reset();
+                MessageBoxW(window, tr(verifying ? L"Не удалось подтвердить подпись или версию установщика."
+                    : L"Не удалось скачать установщик."), L"Free Magic", MB_OK | MB_ICONWARNING);
+                return;
             }
+            launching = true;
+            if (confirmInstall()) {
+                const auto progress = progressWindow && IsWindowVisible(progressWindow) ? progressWindow : nullptr;
+                if (progress) {
+                    SetDlgItemTextW(progress, IDC_UPDATE_PROGRESS_STATUS, tr(L"Подтвердите установку в Windows…"));
+                    UpdateWindow(progress);
+                }
+                DWORD failure = ERROR_SUCCESS;
+                if (!UpdateInstaller::launch(progress ? progress : window, std::move(installer), &failure)) {
+                    close_progress();
+                    MessageBoxW(window, tr(failure == ERROR_CANCELLED ? L"Установка отменена."
+                        : L"Не удалось запустить установщик."), L"Free Magic",
+                        MB_OK | (failure == ERROR_CANCELLED ? MB_ICONINFORMATION : MB_ICONWARNING));
+                }
+            }
+            close_progress();
+            downloadProgress.reset();
+            launching = false;
             return;
         }
+        if (!canCheck) return;
         if (request.valid()) {
             if (request.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
             const auto release = request.get();
@@ -972,21 +1113,25 @@ struct ApplicationUpdates {
                 preferences().write(skipValue, REG_SZ, release.version.c_str(),
                     static_cast<DWORD>((release.version.size() + 1) * sizeof(wchar_t)));
             } else if (choice == IDOK && canInstall) {
-                std::promise<std::unique_ptr<UpdateInstaller>> ready;
-                download = ready.get_future();
                 try {
-                    std::thread([version = release.version, done = std::move(ready)]() mutable {
+                    std::promise<std::unique_ptr<UpdateInstaller>> ready;
+                    download = ready.get_future();
+                    downloadProgress = std::make_shared<std::atomic<int>>(update_size_unknown);
+                    std::thread([version = release.version, progress = downloadProgress, done = std::move(ready)]() mutable {
                         try {
                             const auto url = std::wstring(FREE_MAGIC_RELEASE_PAGE) + L"/download/v" + version + L"/FreeMagicSetup.exe";
-                            done.set_value(UpdateInstaller::download(url, version, FREE_MAGIC_UPDATE_PUBLISHER));
+                            done.set_value(UpdateInstaller::download(url, version, FREE_MAGIC_UPDATE_PUBLISHER, progress.get()));
                         } catch (...) {
                             done.set_value(nullptr);
                         }
                     }).detach();
                 } catch (...) {
                     download = {};
-                    MessageBoxW(window, tr(L"Не удалось скачать, проверить или запустить установщик."), L"Free Magic", MB_OK | MB_ICONWARNING);
+                    downloadProgress.reset();
+                    MessageBoxW(window, tr(L"Не удалось скачать установщик."), L"Free Magic", MB_OK | MB_ICONWARNING);
+                    return;
                 }
+                show_progress(window);
             }
         } else if (options.schedule && !options.address.empty()) {
             const auto now = battery_clock();
@@ -1364,8 +1509,11 @@ struct WindowState {
     HWND modelLabel = nullptr;
     HWND connection = nullptr;
     HWND filterStatus = nullptr;
+    HWND headerConnection = nullptr;
+    HWND headerFilter = nullptr;
     HWND batteryButton = nullptr;
     HWND status = nullptr;
+    HWND profileStatus = nullptr;
     HWND keypadStatus = nullptr;
     HWND layouts_button = nullptr;
     HWND modifierPresetButton = nullptr;
@@ -1378,12 +1526,13 @@ struct WindowState {
     HWND themePicker = nullptr;
     HWND languagePicker = nullptr;
     HWND hints = nullptr;
-    std::size_t selectedModifier = 8;
+    std::size_t selectedModifier = 2;
     SettingsPage page = SettingsPage::overview;
     SettingsPage controlPage = SettingsPage::shared;
     Profile current;
     Profile advanced;
     LaunchPaths launchPaths;
+    LaunchPaths draftLaunchPaths;
     const KeyboardModel* model = nullptr;
     std::wstring deviceName = default_device_name;
     bool savedDeviceName = false;
@@ -1479,6 +1628,28 @@ struct WindowState {
         RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
 
+    void open_profile_function(HWND window, int id) {
+        if (model && !model->hasFilter) return;
+        show_page(window, SettingsPage::functions);
+        if (id == profile_eject_id) SetFocus(eject);
+        else if (id == profile_clear_id) SetFocus(clear);
+        else {
+            const int index = id - first_profile_function_id;
+            SetFocus(index < 12 ? fn_lock : extended[index - 12]);
+        }
+    }
+
+    void update_profile_actions(HWND window) const {
+        const bool dirty = has_profile_changes();
+        EnableWindow(GetDlgItem(window, save_id), dirty && (!model || model->hasFilter));
+        EnableWindow(GetDlgItem(window, discard_profile_id), dirty);
+        SetWindowTextW(profileStatus, dirty ? tr(L"Есть несохранённые изменения.") : L"");
+    }
+
+    void mark_profile_changed(HWND window) {
+        update_profile_actions(window);
+    }
+
     void show_keyboard_model(HWND window, const KeyboardModel* next) {
         if (model == next) return;
         model = next;
@@ -1486,10 +1657,11 @@ struct WindowState {
             std::wstring(tr(L"Модель определяется при подключении"));
         SetWindowTextW(modelLabel, description.c_str());
         const bool canEdit = !model || model->hasFilter;
-        for (int id : {nav_keys_id, overview_edit_id, keymap_id}) {
+        for (int id : {nav_keys_id, nav_functions_id, overview_edit_id, keymap_id, profile_keymap_id, function_keymap_id}) {
             EnableWindow(GetDlgItem(window, id), canEdit);
         }
-        if (!canEdit && page == SettingsPage::keys) show_page(window, SettingsPage::overview);
+        if (!canEdit && (page == SettingsPage::keys || page == SettingsPage::functions)) show_page(window, SettingsPage::overview);
+        update_profile_actions(window);
     }
 
     bool scale_controls(HWND window, UINT dpi) {
@@ -1534,7 +1706,9 @@ struct WindowState {
             InvalidateRect(modifiers[index], nullptr, FALSE);
         }
         const auto role = static_cast<unsigned>(advanced.settings.modifier_for(modifiableKeys[selectedModifier]));
-        const auto label = std::wstring(tr(modifier_keys[selectedModifier])) + L" → " + tr(modifier_labels[role + 1]);
+        const auto oldRole = static_cast<unsigned>(current.settings.modifier_for(modifiableKeys[selectedModifier]));
+        auto label = std::wstring(tr(modifier_keys[selectedModifier])) + L" → " + tr(modifier_labels[role + 1]);
+        if (role != oldRole) label += L"   ·   " + std::wstring(tr(L"Сохранено: ")) + tr(modifier_labels[oldRole + 1]);
         SetWindowTextW(modifierSelection, label.c_str());
         const auto override = advanced.overrides[selectedModifier];
         SendMessageW(modifierAssignment, CB_SETCURSEL, override == inheritPreset ? 0U : override + 1U, 0);
@@ -1556,9 +1730,9 @@ struct WindowState {
     }
 
     void show_launch_targets() const {
-        for (std::size_t index = 0; index < launchPaths.size(); ++index) {
-            const auto& target = launchPaths[index];
-            const auto slot = extended.size() - launchPaths.size() + index;
+        for (std::size_t index = 0; index < draftLaunchPaths.size(); ++index) {
+            const auto& target = draftLaunchPaths[index];
+            const auto slot = extended.size() - draftLaunchPaths.size() + index;
             if (target.empty()) {
                 SetWindowTextW(extended[slot], tr(extended_labels[slot]));
                 continue;
@@ -1602,6 +1776,7 @@ struct WindowState {
                 launchPaths[i] = value;
             }
         }
+        draftLaunchPaths = launchPaths;
         show_launch_targets();
         BatteryPreferences saved;
         DWORD batterySize = sizeof(saved);
@@ -1645,10 +1820,13 @@ struct WindowState {
                        : tr(L"Не удалось загрузить профиль. Показаны значения по умолчанию."));
     }
 
-    bool persist(const Profile& profile) {
+    bool write_profile(const Profile& profile) const {
         const auto bytes = profile.encode();
-        if (preferences().write(profile_value, REG_BINARY,
-                           bytes.bytes, sizeof(bytes.bytes)) != ERROR_SUCCESS) {
+        return preferences().write(profile_value, REG_BINARY, bytes.bytes, sizeof(bytes.bytes)) == ERROR_SUCCESS;
+    }
+
+    bool persist(const Profile& profile) {
+        if (!write_profile(profile)) {
             SetWindowTextW(status, tr(L"Не удалось сохранить профиль."));
             return false;
         }
@@ -1683,12 +1861,47 @@ struct WindowState {
         return profile;
     }
 
-    void save() {
-        if (const auto profile = edited_profile()) {
-            persist(*profile);
-        } else {
+    bool has_profile_changes() const {
+        const auto profile = edited_profile();
+        return draftLaunchPaths != launchPaths || (profile && profile->encode() != current.encode());
+    }
+
+    void discard_profile() {
+        draftLaunchPaths = launchPaths;
+        show_profile(current);
+        show_launch_targets();
+        update_profile_actions(GetParent(status));
+    }
+
+    bool save() {
+        const auto profile = edited_profile();
+        if (!profile) {
             SetWindowTextW(status, tr(L"Проверьте выбранные значения."));
+            return false;
         }
+        const auto writeTarget = [](std::size_t index, const std::wstring& value) {
+            const auto size = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+            return preferences().write(launch_values[index], REG_SZ, value.c_str(), size) == ERROR_SUCCESS;
+        };
+        const auto result = store_profile_changes(launchPaths, draftLaunchPaths, writeTarget,
+                                                  [&] { return write_profile(*profile); });
+        if (result == ProfileWriteResult::saved) {
+            current = *profile;
+            show_profile(current);
+            SetWindowTextW(status, tr(L"Профиль сохранён."));
+        } else {
+            SetWindowTextW(status, tr(result == ProfileWriteResult::rollback_failed
+                ? L"Часть назначений сохранилась. Проверьте профиль и повторите сохранение."
+                : L"Не удалось сохранить профиль."));
+        }
+        update_profile_actions(GetParent(status));
+        return result == ProfileWriteResult::saved;
+    }
+
+    bool confirm_profile_exit(HWND window, const wchar_t* prompt) {
+        if (!has_profile_changes()) return true;
+        const auto choice = MessageBoxW(window, tr(prompt), L"Free Magic", MB_YESNOCANCEL | MB_ICONQUESTION);
+        return choice == IDNO || (choice == IDYES && save());
     }
 
     void modifier_menu(HWND window, HWND button) {
@@ -1740,25 +1953,19 @@ struct WindowState {
             advanced = *profile;
             show_modifiers();
         }
-        SetWindowTextW(status, tr(L"Есть несохранённые изменения."));
+        mark_profile_changed(window);
     }
 
     void request_restart(HWND window, bool automatically, std::optional<SettingsLanguage> language = {}) {
         if (startingDriverRecovery || driverRecovery || bluetooth_busy()) {
             return;
         }
-        if (const auto profile = edited_profile(); profile && profile->encode() != current.encode()) {
-            if (automatically) {
-                SetWindowTextW(status, tr(L"Автоперезапуск пропущен: есть несохранённые изменения."));
-                return;
-            }
-            const auto choice = MessageBoxW(window, language ? tr(L"Сохранить изменения перед сменой языка?")
-                    : tr(L"Сохранить изменения перед перезапуском Free Magic?"),
-                                            L"Free Magic", MB_YESNOCANCEL | MB_ICONQUESTION);
-            if ((choice != IDYES && choice != IDNO) || (choice == IDYES && !persist(*profile))) {
-                return;
-            }
+        if (automatically && has_profile_changes()) {
+            SetWindowTextW(status, tr(L"Автоперезапуск пропущен: есть несохранённые изменения."));
+            return;
         }
+        if (!automatically && !confirm_profile_exit(window, language ? L"Сохранить изменения перед сменой языка?"
+                : L"Сохранить изменения перед перезапуском Free Magic?")) return;
         if (language) {
             const auto value = static_cast<DWORD>(*language);
             if (preferences().write(language_value, REG_DWORD, &value, sizeof(value)) != ERROR_SUCCESS) {
@@ -2083,8 +2290,12 @@ struct WindowState {
                         action.code == static_cast<unsigned>(AppCommand::toggle_fn_lock)) {
                         auto changed = current;
                         changed.settings.fn_lock = !current.settings.fn_lock;
+                        const bool edited = (SendMessageW(fn_lock, BM_GETCHECK, 0, 0) == BST_CHECKED) !=
+                            current.settings.fn_lock;
                         if (persist(changed)) {
-                            SendMessageW(fn_lock, BM_SETCHECK, current.settings.fn_lock, 0);
+                            if (!edited) SendMessageW(fn_lock, BM_SETCHECK, current.settings.fn_lock, 0);
+                            if (has_profile_changes()) mark_profile_changed(window);
+                            else update_profile_actions(window);
                         }
                     } else {
                         const auto first = static_cast<unsigned>(AppCommand::file_explorer);
@@ -2143,10 +2354,12 @@ struct WindowState {
         if (text != connectionText) {
             connectionText = text;
             SetWindowTextW(connection, text.c_str());
+            SetWindowTextW(headerConnection, text.c_str());
         }
         if (std::wstring_view(filterLabel) != filterText) {
             filterText = filterLabel;
             SetWindowTextW(filterStatus, tr(filterLabel));
+            SetWindowTextW(headerFilter, tr(filterLabel));
         }
         const auto tip = battery <= 100 ? text + L" " + charge :
             *filterLabel ? text + L" · " + tr(filterLabel) : text;
@@ -2186,18 +2399,24 @@ struct WindowState {
             return child;
         };
 
-        label(L"Free Magic", 60, 14, 310, 44, appearance.title, SettingsLabel::canvas);
+        label(L"Free Magic", 60, 14, 205, 44, appearance.title, SettingsLabel::canvas);
+        headerConnection = label(L"", 270, 10, 517, 26, appearance.heading, SettingsLabel::canvas,
+            SS_NOPREFIX | SS_ENDELLIPSIS);
+        headerFilter = label(L"", 270, 39, 517, 22, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
+        batteryButton = button(L"Заряд —", refresh_battery_id, 802, 9, 202, 50, WS_DISABLED);
         for (int i = 0; i < static_cast<int>(page_labels.size()); ++i) {
             button(page_labels[i], nav_overview_id + i, 13, 89 + i * 47, 150, 39);
         }
-        status = label(L"", 26, 622, 690, 30, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
+        status = label(L"", 26, 622, 447, 30, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
+        profileStatus = label(L"", 476, 622, 245, 30, nullptr, SettingsLabel::muted, SS_NOPREFIX | SS_ENDELLIPSIS);
+        button(L"Отменить правки", discard_profile_id, 728, 616, 142, 36, WS_DISABLED);
+        button(L"Сохранить", save_id, 879, 616, 125, 36, BS_DEFPUSHBUTTON | WS_DISABLED);
 
         controlPage = SettingsPage::overview;
         modelLabel = label(L"Модель определяется при подключении", 198, 91, 790, 25, nullptr, SettingsLabel::muted_card);
         label(default_device_name, 198, 120, 560, 44, appearance.title);
         connection = label(L"", 198, 179, 545, 27, appearance.heading, SettingsLabel::connection, SS_NOPREFIX | SS_ENDELLIPSIS);
         filterStatus = label(L"", 198, 210, 545, 25, nullptr, SettingsLabel::device);
-        batteryButton = button(L"Заряд —", refresh_battery_id, 756, 157, 248, 77, WS_DISABLED);
         label(L"Текущий профиль", 198, 272, 410, 29, appearance.heading);
         label(L"Модификаторы", 198, 318, 380, 23);
         overviewPreset = label(L"", 610, 318, 394, 23, nullptr, SettingsLabel::muted_card);
@@ -2210,36 +2429,46 @@ struct WindowState {
         button(L"Сочетания клавиш…", keymap_id, 437, 430, 222);
 
         controlPage = SettingsPage::keys;
-        label(L"Модификаторы", 198, 86, 520, 44, appearance.title);
+        label(L"Профиль клавиатуры", 198, 86, 521, 44, appearance.title);
         modifierPresetButton = button(L"Пресеты…", modifier_menu_id, 777, 90, 227);
-        label(L"Левая сторона", 198, 134, 390, 22, nullptr, SettingsLabel::muted_card);
-        label(L"Правая сторона", 610, 134, 394, 22, nullptr, SettingsLabel::muted_card);
-        for (const auto index : modifier_tab_order) {
-            const auto& tile = modifier_tiles[index];
-            modifiers[index] = button(modifier_keys[index], IDC_MOD_FIRST + static_cast<int>(index),
-                tile.x, tile.y, tile.width, 58);
-        }
-        modifierSelection = label(L"", 198, 246, 440, 32, appearance.heading, SettingsLabel::card, SS_NOPREFIX | SS_ENDELLIPSIS);
-        modifierAssignment = combo(window, tr(L"Назначение"), modifier_assignment_id, 650, 241, 122, 230, modifier_labels);
+        visit_profile_keys([&](const ProfileKey& key, ProfileKeyPosition position) {
+            const auto& [x, y, width, height] = position;
+            switch (key.kind) {
+            case ProfileKeyKind::fixed: break;
+            case ProfileKeyKind::modifier:
+                modifiers[key.index] = button(modifier_keys[key.index], IDC_MOD_FIRST + key.index, x, y, width, height);
+                break;
+            case ProfileKeyKind::function:
+                button(key.legend, first_profile_function_id + key.index, x, y, width, height);
+                break;
+            case ProfileKeyKind::eject: button(L"Eject", profile_eject_id, x, y, width, height); break;
+            case ProfileKeyKind::clear: button(L"Clear", profile_clear_id, x, y, width, height); break;
+            }
+        });
+        modifierSelection = label(L"", 198, 442, 450, 32, appearance.heading, SettingsLabel::card, SS_NOPREFIX | SS_ENDELLIPSIS);
+        modifierAssignment = combo(window, tr(L"Назначение"), modifier_assignment_id, 650, 440, 122, 230, modifier_labels);
+        button(L"Сочетания клавиш…", profile_keymap_id, 198, 520, 226);
+        button(L"По умолчанию", defaults_id, 436, 520, 164);
 
-        label(L"Клавиши и действия", 198, 301, 410, 32, appearance.heading);
-        label(L"F13–F19", 635, 301, 355, 32, appearance.heading);
-        fn_lock = button(L"Мультимедиа без Fn (Fn Lock)", fn_lock_id, 198, 347, 413, 26, BS_AUTOCHECKBOX);
-        fn_esc_pause = button(L"Fn + Esc вызывает Pause", IDC_FN_ESC_PAUSE, 198, 377, 413, 26, BS_AUTOCHECKBOX);
-        fn_emoji = button(L"Fn открывает эмодзи", IDC_FN_EMOJI, 198, 407, 413, 26, BS_AUTOCHECKBOX);
-        swap_iso = button(L"Переставить клавиши ISO", IDC_SWAP_ISO, 198, 437, 413, 26, BS_AUTOCHECKBOX);
-        keypad_equal = button(L"Исправить = в цифроблоке", keypad_equal_id, 198, 467, 413, 26, BS_AUTOCHECKBOX);
-        fn_space = button(L"Fn + пробел переводит компьютер в сон", fn_space_id, 198, 497, 413, 26, BS_AUTOCHECKBOX);
-        eject = combo(window, L"Eject", eject_id, 198, 536, 62, 342, eject_labels);
-        clear = combo(window, L"Clear", clear_id, 198, 572, 62, 342, clear_labels);
+        controlPage = SettingsPage::functions;
+        label(L"F-клавиши", 198, 86, 520, 44, appearance.title);
+        label(L"Ряд F1–F12", 198, 151, 405, 31, appearance.heading);
+        label(L"Назначения F13–F19", 635, 151, 369, 31, appearance.heading);
+        fn_lock = button(L"Мультимедиа без Fn (Fn Lock)", fn_lock_id, 198, 192, 413, 32, BS_AUTOCHECKBOX);
+        fn_esc_pause = button(L"Fn + Esc вызывает Pause", IDC_FN_ESC_PAUSE, 198, 231, 413, 32, BS_AUTOCHECKBOX);
+        fn_emoji = button(L"Fn открывает эмодзи", IDC_FN_EMOJI, 198, 270, 413, 32, BS_AUTOCHECKBOX);
+        button(L"Без Fn и с Fn…", function_keymap_id, 198, 316, 220);
+        label(L"Специальные клавиши", 198, 380, 413, 31, appearance.heading);
+        eject = combo(window, L"Eject", eject_id, 198, 425, 62, 342, eject_labels);
+        clear = combo(window, L"Clear", clear_id, 198, 466, 62, 342, clear_labels);
+        swap_iso = button(L"Переставить клавиши ISO", IDC_SWAP_ISO, 198, 513, 413, 32, BS_AUTOCHECKBOX);
+        keypad_equal = button(L"Исправить = в цифроблоке", keypad_equal_id, 198, 552, 413, 32, BS_AUTOCHECKBOX);
         for (std::size_t index = 0; index < extended.size(); ++index) {
             const int slot = static_cast<int>(index);
             extended[index] = button(extended_labels[index], first_extended_id + slot,
-                635, 345 + 27 * slot, 369, 25, BS_AUTOCHECKBOX);
+                635, 192 + 39 * slot, 369, 32, BS_AUTOCHECKBOX);
         }
-        button(L"Приложения на F16–F19…", launch_id, 635, 551, 369);
-        button(L"По умолчанию", defaults_id, 715, 616, 144);
-        button(L"Сохранить", save_id, 871, 616, 133, 36, BS_DEFPUSHBUTTON);
+        button(L"Приложения на F16–F19…", launch_id, 635, 475, 369);
 
         controlPage = SettingsPage::power;
         label(L"Питание", 198, 91, 800, 43, appearance.title);
@@ -2248,6 +2477,8 @@ struct WindowState {
         button(L"Оповещения о заряде…", battery_id, 198, 231, 385);
         button(L"Усыпить клавиатуру…", suspend_keyboard_id, 610, 231, 394);
         button(L"Энергосбережение A1843…", power_menu_id, 198, 283, 385);
+        label(L"Сон компьютера", 198, 363, 600, 32, appearance.heading);
+        fn_space = button(L"Fn + пробел переводит компьютер в сон", fn_space_id, 198, 409, 500, 29, BS_AUTOCHECKBOX);
 
         controlPage = SettingsPage::preferences;
         label(L"Настройки", 198, 91, 800, 43, appearance.title);
@@ -2266,7 +2497,8 @@ struct WindowState {
         if (!ok || !eject || !clear || !modifierAssignment || !languagePicker || !themePicker) return false;
         hints = attach_settings_hints(window);
         show_profile(current);
-        show_page(window, SettingsPage::overview);
+        update_profile_actions(window);
+        show_page(window, SettingsPage::keys);
         return true;
     }
 };
@@ -2275,7 +2507,7 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
     FILE* raw = nullptr;
     if (_wfopen_s(&raw, path, L"w, ccs=UTF-8")) return false;
     const std::unique_ptr<FILE, decltype(&fclose)> report(raw, fclose);
-    const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES};
+    const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS};
     if (!InitCommonControlsEx(&controls)) return false;
     bool fits = true;
     std::fwprintf(raw, L"locale\tdpi\twindow\tcontrol\twidth\tneeded_width\theight\tneeded_height\ttext\n");
@@ -2291,15 +2523,16 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                     if (kind != L"Static" && kind != L"Button" && kind != L"ComboBox") continue;
                     const int id = GetDlgCtrlID(child);
                     if (main && id >= IDC_MOD_FIRST && id < IDC_MOD_FIRST + static_cast<int>(modifiableKeyCount)) continue;
+                    const bool keycap = main && id >= first_profile_function_id && id <= profile_clear_id;
                     const auto style = GetWindowLongPtrW(child, GWL_STYLE);
                     if (kind == L"Static" && style & SS_ENDELLIPSIS) continue;
                     const auto px = [windowDpi](int value) { return MulDiv(value, windowDpi, 96); };
                     RECT available{};
                     GetClientRect(child, &available);
-                    if (kind == L"Button") available.right -= px((style & BS_TYPEMASK) == BS_AUTOCHECKBOX ? (main ? 29 : 21) : 10);
+                    if (kind == L"Button") available.right -= px(keycap ? 6 : (style & BS_TYPEMASK) == BS_AUTOCHECKBOX ? (main ? 29 : 21) : 10);
                     if (kind == L"ComboBox") available.right -= px(main ? 36 : 26);
                     const HDC dc = GetDC(child);
-                    const auto font = reinterpret_cast<HFONT>(SendMessageW(child, WM_GETFONT, 0, 0));
+                    const auto font = keycap ? main->appearance.key_legend_font() : reinterpret_cast<HFONT>(SendMessageW(child, WM_GETFONT, 0, 0));
                     const auto previous = SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
                     const auto measure = [&](const wchar_t* text) {
                         if (!*text) return;
@@ -2321,7 +2554,9 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                             if (length > 0 && static_cast<std::size_t>(length) < ARRAYSIZE(text) &&
                                 SendMessageW(child, CB_GETLBTEXT, item, reinterpret_cast<LPARAM>(text)) >= 0) measure(text);
                         }
-                    } else if (GetWindowTextW(child, text, ARRAYSIZE(text))) measure(text);
+                    } else if (id == profile_eject_id) measure(L"⏏");
+                    else if (id == profile_clear_id) measure(L"⌧");
+                    else if (GetWindowTextW(child, text, ARRAYSIZE(text))) measure(text);
                     if (main && child == main->filterStatus) {
                         for (const auto label : {L"Фильтр Free Magic недоступен", L"Фильтр Free Magic активен",
                                                  L"Связь с драйвером восстанавливается после сна.",
@@ -2379,6 +2614,13 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
                 if (!IsWindowEnabled(keys)) fits = false;
                 SendMessageW(state.fn_lock, BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(state.eject, CB_SETCURSEL, 2, 0);
+                state.mark_profile_changed(main);
+                state.open_profile_function(main, first_profile_function_id + 15);
+                state.show_page(main, SettingsPage::power);
+                if (!IsWindowEnabled(GetDlgItem(main, save_id)) || !IsWindowEnabled(GetDlgItem(main, discard_profile_id))) {
+                    fits = false;
+                    std::fwprintf(raw, L"%ls\t%u\tProfile actions became unavailable across pages\n", settingsLocales[i].tag.data(), dpi);
+                }
                 RECT original{};
                 GetWindowRect(state.modifiers[0], &original);
                 const bool scaled = state.scale_controls(main, dpi);
@@ -2405,7 +2647,8 @@ bool audit_localization(HINSTANCE instance, const wchar_t* path) {
             const BatteryDialogText alert{tr(L"Заряд A1843"), level.c_str()};
             struct DialogTest { int resource; DLGPROC proc; const void* input; };
             const DialogTest dialogs[]{
-                {IDD_UPDATES, updates_dialog, &updateOptions}, {IDD_KEYMAP, nullptr, nullptr}, {IDD_NAME, name_dialog, &name},
+                {IDD_UPDATES, updates_dialog, &updateOptions}, {IDD_UPDATE_PROGRESS, update_progress_dialog, nullptr},
+                {IDD_KEYMAP, nullptr, nullptr}, {IDD_NAME, name_dialog, &name},
                 {IDD_LAYOUTS, layouts_dialog, nullptr}, {IDD_LAUNCH, launch_dialog, &paths},
                 {IDD_BATTERY, battery_dialog, &battery}, {IDD_BATTERY_ALERT, battery_alert_dialog, &alert},
             };
@@ -2441,7 +2684,8 @@ void show_settings_menu(WindowState& state, HWND window, POINT anchor, bool from
     if (const auto menu = CreatePopupMenu()) {
         if (fromTray) append_setting(menu, MF_STRING, open_id, tr(L"Открыть Free Magic"));
         append_setting(menu, MF_STRING, battery_id, tr(L"Оповещения о заряде…"));
-        append_setting(menu, MF_STRING, launch_id, tr(L"Приложения на F16–F19…"));
+        append_setting(menu, MF_STRING | (state.model && !state.model->hasFilter ? MF_GRAYED : MF_ENABLED),
+                       launch_id, tr(L"Приложения на F16–F19…"));
         append_setting(menu, MF_STRING, device_name_id, tr(L"Имя клавиатуры…"));
         append_setting(menu, MF_SEPARATOR, 0, nullptr);
         append_setting(menu, MF_STRING, bluetooth_pair_id, tr(L"Сопряжение Bluetooth…"));
@@ -2564,11 +2808,17 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         break;
-    case WM_PAINT:
-        state->appearance.paint(window);
+    case WM_PAINT: {
+        PAINTSTRUCT paint{};
+        const auto dc = BeginPaint(window, &paint);
+        state->appearance.paint(window, dc);
+        if (state->page == SettingsPage::keys) state->appearance.paint_profile_keyboard(dc);
+        EndPaint(window, &paint);
         return 0;
+    }
     case WM_PRINTCLIENT:
         state->appearance.paint(window, reinterpret_cast<HDC>(wparam));
+        if (state->page == SettingsPage::keys) state->appearance.paint_profile_keyboard(reinterpret_cast<HDC>(wparam));
         return 0;
     case WM_CTLCOLORSTATIC:
         return reinterpret_cast<LRESULT>(state->appearance.label_brush(reinterpret_cast<HDC>(wparam),
@@ -2603,8 +2853,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (id >= IDC_MOD_FIRST && id < IDC_MOD_FIRST + modifiableKeyCount) {
             const auto index = id - IDC_MOD_FIRST;
             const auto role = static_cast<unsigned>(state->advanced.settings.modifier_for(modifiableKeys[index]));
-            return state->appearance.draw_modifier(draw, tr(modifier_tiles[index].legend), tr(modifier_roles[role]),
+            return state->appearance.draw_modifier(draw, tr(modifier_legends[index]), tr(modifier_roles[role]),
                 state->advanced.overrides[index] != inheritPreset, index == state->selectedModifier);
+        }
+        if (id >= first_profile_function_id && id <= profile_clear_id) {
+            wchar_t legend[12]{};
+            if (id == profile_eject_id) lstrcpyW(legend, L"⏏");
+            else if (id == profile_clear_id) lstrcpyW(legend, L"⌧");
+            else GetWindowTextW(notification->hwndFrom, legend, ARRAYSIZE(legend));
+            return state->appearance.draw_modifier(draw, legend, nullptr, false, false);
         }
         SettingsButton kind = SettingsButton::secondary;
         if (id >= nav_overview_id && id <= nav_preferences_id) {
@@ -2655,7 +2912,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         }
         if (wparam == poll_timer) {
             state->poll(window);
-            if (!state->bluetooth_busy()) state->updates.poll(window);
+            state->updates.poll(window, !state->bluetooth_busy(), [&] {
+                return state->confirm_profile_exit(window, L"Сохранить изменения профиля перед установкой обновления?");
+            });
             return 0;
         }
         break;
@@ -2724,12 +2983,17 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             ShowWindow(window, SW_HIDE);
             return 0;
         }
-        if (state->bluetooth_busy()) return 0;
+        if (state->bluetooth_busy() ||
+            !state->confirm_profile_exit(window, L"Сохранить изменения перед выходом из Free Magic?")) return 0;
         break;
     case WM_COMMAND: {
         const auto id = LOWORD(wparam);
         if (id >= nav_overview_id && id <= nav_preferences_id) {
             state->show_page(window, static_cast<SettingsPage>(id - nav_overview_id));
+            return 0;
+        }
+        if (id >= first_profile_function_id && id <= profile_clear_id && HIWORD(wparam) == BN_CLICKED) {
+            state->open_profile_function(window, id);
             return 0;
         }
         if (id == overview_edit_id) {
@@ -2840,7 +3104,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == quit_id) {
-            if (!state->bluetooth_busy()) DestroyWindow(window);
+            if (!state->bluetooth_busy() &&
+                state->confirm_profile_exit(window, L"Сохранить изменения перед выходом из Free Magic?")) DestroyWindow(window);
             return 0;
         }
         if (id == restart_app_id) {
@@ -2927,11 +3192,11 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_LAYOUTS), window, layouts_dialog, 0);
             return 0;
         }
-        if (id == keymap_id) {
+        if (id == keymap_id || id == profile_keymap_id || id == function_keymap_id) {
             if (const auto profile = state->edited_profile()) {
                 const auto bytes = profile->encode();
                 if (const auto preview = decode(bytes.bytes); preview &&
-                    !showShortcutTable(window, preview->settings, state->launchPaths)) {
+                    !showShortcutTable(window, preview->settings, state->draftLaunchPaths)) {
                     SetWindowTextW(state->status, tr(L"Не удалось открыть таблицу сочетаний."));
                 }
             }
@@ -2982,19 +3247,18 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if (id == launch_id) {
-            auto paths = state->launchPaths;
+            if (state->model && !state->model->hasFilter) return 0;
+            auto paths = state->draftLaunchPaths;
             if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_LAUNCH), window, launch_dialog,
-                                reinterpret_cast<LPARAM>(&paths)) == IDOK) {
-                for (std::size_t i = 0; i < paths.size(); ++i) {
-                    const auto bytes = static_cast<DWORD>((paths[i].size() + 1) * sizeof(wchar_t));
-                    if (preferences().write(launch_values[i], REG_SZ,
-                                       paths[i].c_str(), bytes) == ERROR_SUCCESS) {
-                        state->launchPaths[i] = std::move(paths[i]);
-                    } else {
-                        SetWindowTextW(state->status, tr(L"Не удалось сохранить одно из назначений F16–F19."));
-                    }
-                }
+                                reinterpret_cast<LPARAM>(&paths)) == IDOK && paths != state->draftLaunchPaths) {
+                state->draftLaunchPaths = std::move(paths);
                 state->show_launch_targets();
+                if (!IsWindowVisible(window)) {
+                    ShowWindow(window, SW_RESTORE);
+                    SetForegroundWindow(window);
+                }
+                state->show_page(window, SettingsPage::functions);
+                state->mark_profile_changed(window);
             }
             return 0;
         }
@@ -3046,6 +3310,11 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             state->save();
             return 0;
         }
+        if (id == discard_profile_id) {
+            state->discard_profile();
+            SetWindowTextW(state->status, tr(L"Правки профиля отменены."));
+            return 0;
+        }
         if (id == modifier_menu_id) {
             state->modifier_menu(window, reinterpret_cast<HWND>(lparam));
             return 0;
@@ -3059,12 +3328,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             if (choice >= 0 && static_cast<std::size_t>(choice) < modifier_labels.size()) {
                 state->advanced.overrides[state->selectedModifier] = choice == 0 ? inheritPreset : static_cast<BYTE>(choice - 1);
                 state->show_modifiers();
-                SetWindowTextW(state->status, tr(L"Есть несохранённые изменения."));
+                state->mark_profile_changed(window);
             }
             return 0;
         }
         if (id == defaults_id) {
             state->show_profile({});
+            state->draftLaunchPaths = {};
+            state->show_launch_targets();
+            state->mark_profile_changed(window);
             SetWindowTextW(state->status, tr(L"Показаны значения по умолчанию. Нажмите «Сохранить»."));
             return 0;
         }
@@ -3078,13 +3350,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             id == IDC_FN_ESC_PAUSE || id == IDC_FN_EMOJI || is_extended;
         if ((combo && HIWORD(wparam) == CBN_SELCHANGE) ||
             (checkbox && HIWORD(wparam) == BN_CLICKED)) {
-            SetWindowTextW(state->status, tr(L"Есть несохранённые изменения."));
+            state->mark_profile_changed(window);
             return 0;
         }
         break;
     }
     case WM_DESTROY:
         KillTimer(window, poll_timer);
+        state->updates.close_progress();
         state->desktopAnimations.set(window, 0);
         WTSUnRegisterSessionNotification(window);
         if (state->driverRecovery) {
@@ -3107,6 +3380,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 }
 
 bool self_test() {
+    if (!test_profile_writes()) return false;
     static_assert(trim_command_line(L"--driver-check ") == L"--driver-check");
     static_assert(trim_command_line(L" \t--quiet \t") == L"--quiet");
     static_assert(trim_command_line(L" \t").empty());
@@ -3122,12 +3396,22 @@ bool self_test() {
     outstanding.queue(outstanding.feed, true);
     if (!outstanding.showResult || outstanding.takePending(selected)) return false;
     static_assert([] {
-        std::array<bool, modifiableKeyCount> assigned{};
-        for (const auto index : modifier_tab_order) {
-            if (index >= assigned.size() || assigned[index]) return false;
-            assigned[index] = true;
-        }
-        return true;
+        std::array<int, modifiableKeyCount> modifiers{};
+        std::array<int, profileFunctionCount> functions{};
+        int eject = 0;
+        int clear = 0;
+        bool fits = true;
+        visit_profile_keys([&](const ProfileKey& key, ProfileKeyPosition position) {
+            const auto [x, y, w, h] = position;
+            const auto plate = profileKeyboardPlate;
+            fits &= x >= plate.x && y >= plate.y && x + w <= plate.x + plate.width && y + h <= plate.y + plate.height;
+            if (key.kind == ProfileKeyKind::modifier) ++modifiers[key.index];
+            if (key.kind == ProfileKeyKind::function) ++functions[key.index];
+            if (key.kind == ProfileKeyKind::eject) ++eject;
+            if (key.kind == ProfileKeyKind::clear) ++clear;
+        });
+        const auto once = [](int count) { return count == 1; };
+        return fits && std::ranges::all_of(modifiers, once) && std::ranges::all_of(functions, once) && eject == 1 && clear == 1;
     }());
     static_assert(settings_layout_dpi(144, 1920, 1080) == 144 &&
         settings_layout_dpi(144, 1280, 720) <= 96 && settings_layout_dpi(96, 1920, 1080) == 96);
@@ -3340,7 +3624,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
         MSG message{};
         BOOL read;
         while ((read = GetMessageW(&message, nullptr, 0, 0)) > 0) {
-            if (!IsDialogMessageW(window, &message)) {
+            if (!(IsWindowVisible(state.updates.progressWindow) && IsDialogMessageW(state.updates.progressWindow, &message)) &&
+                !IsDialogMessageW(window, &message)) {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }

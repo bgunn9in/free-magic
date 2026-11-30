@@ -145,7 +145,7 @@ void UpdateInstaller::cleanupAbandoned()
 }
 
 std::unique_ptr<UpdateInstaller> UpdateInstaller::download(std::wstring_view url, std::wstring_view version,
-                                                          std::wstring_view publisher)
+                                                          std::wstring_view publisher, std::atomic<int>* progress)
 {
     if (publisher.size() != 64) return {};
     const auto folder = temporary_directory();
@@ -161,7 +161,8 @@ std::unique_ptr<UpdateInstaller> UpdateInstaller::download(std::wstring_view url
         FILE_ATTRIBUTE_NORMAL, nullptr);
     if (result->owner_ == INVALID_HANDLE_VALUE) return {};
     result->path_ = result->directory_ + installerName;
-    if (!download_update(url, result->path_.c_str())) return {};
+    if (!download_update(url, result->path_.c_str(), progress)) return {};
+    if (progress) progress->store(update_verifying, std::memory_order_relaxed);
     result->file_ = CreateFileW(result->path_.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     FILE_ATTRIBUTE_TAG_INFO attributes{};
@@ -172,9 +173,13 @@ std::unique_ptr<UpdateInstaller> UpdateInstaller::download(std::wstring_view url
     return result;
 }
 
-bool UpdateInstaller::launch(HWND parent, std::unique_ptr<UpdateInstaller> installer)
+bool UpdateInstaller::launch(HWND parent, std::unique_ptr<UpdateInstaller> installer, DWORD* failure)
 {
-    if (!installer) return false;
+    if (failure) *failure = ERROR_SUCCESS;
+    if (!installer) {
+        if (failure) *failure = ERROR_INVALID_PARAMETER;
+        return false;
+    }
     SHELLEXECUTEINFOW shell{sizeof(shell)};
     shell.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
     shell.hwnd = parent;
@@ -182,7 +187,10 @@ bool UpdateInstaller::launch(HWND parent, std::unique_ptr<UpdateInstaller> insta
     shell.lpFile = installer->path_.c_str();
     shell.lpDirectory = installer->directory_.c_str();
     shell.nShow = SW_SHOWNORMAL;
-    if (!ShellExecuteExW(&shell)) return false;
+    if (!ShellExecuteExW(&shell)) {
+        if (failure) *failure = GetLastError();
+        return false;
+    }
     if (shell.hProcess) {
         try {
             std::thread([process = shell.hProcess, package = std::move(installer)] {

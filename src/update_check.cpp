@@ -3,7 +3,9 @@
 
 #include "update_check.h"
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 
@@ -12,6 +14,14 @@ namespace {
 
 using Version = std::array<unsigned, 4>;
 constexpr std::array<std::wstring_view, 3> channelFeeds{L"stable.txt", L"beta.txt", L"development.txt"};
+constexpr DWORD maximumInstallerSize = 64 * 1024 * 1024;
+
+constexpr int download_percent(DWORD received, DWORD expected)
+{
+    return expected && expected <= maximumInstallerSize
+        ? static_cast<int>(static_cast<std::uint64_t>(std::min(received, expected)) * 100 / expected)
+        : update_size_unknown;
+}
 
 std::optional<Version> parse_version(std::wstring_view text)
 {
@@ -173,10 +183,17 @@ UpdateRelease check_update(std::wstring_view feed)
     return parse_feed(std::string_view(buffer.data(), total));
 }
 
-bool download_update(std::wstring_view url, const wchar_t* destination)
+bool download_update(std::wstring_view url, const wchar_t* destination, std::atomic<int>* progress)
 {
     const auto response = open_response(url, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, 10000);
     if (!response.request) return false;
+    DWORD expected = 0;
+    if (progress) {
+        DWORD size = sizeof(expected);
+        if (!WinHttpQueryHeaders(response.request.get(), WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                WINHTTP_HEADER_NAME_BY_INDEX, &expected, &size, WINHTTP_NO_HEADER_INDEX)) expected = 0;
+        progress->store(download_percent(0, expected), std::memory_order_relaxed);
+    }
     const auto file = CreateFileW(destination, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return false;
     const auto start = GetTickCount64();
@@ -188,7 +205,8 @@ bool download_update(std::wstring_view url, const wchar_t* destination)
         if (!WinHttpReadData(response.request.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &received)) break;
         if (!received) { completed = total != 0; break; }
         total += received;
-        if (total > 64 * 1024 * 1024 || !WriteFile(file, buffer.data(), received, &written, nullptr) || written != received) break;
+        if (total > maximumInstallerSize || !WriteFile(file, buffer.data(), received, &written, nullptr) || written != received) break;
+        if (progress) progress->store(download_percent(total, expected), std::memory_order_relaxed);
     }
     const bool closed = CloseHandle(file);
     return completed && closed;
@@ -196,6 +214,10 @@ bool download_update(std::wstring_view url, const wchar_t* destination)
 
 bool testUpdateCheck()
 {
+    static_assert(download_percent(0, 0) == update_size_unknown);
+    static_assert(download_percent(maximumInstallerSize / 2, maximumInstallerSize) == 50);
+    static_assert(download_percent(8, 6) == 100);
+    static_assert(download_percent(10, maximumInstallerSize + 1) == update_size_unknown);
     const auto release = parse_feed("\xef\xbb\xbf" "0.1.0.15\r\nhttps://example.test/releases/15\r\n");
     const auto legacy = decode_update_options(L"2 https://example.test/legacy", L"https://example.test/updates");
     const UpdateOptions beta{L"https://example.test/updates/", 3, UpdateChannel::beta};
