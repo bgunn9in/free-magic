@@ -145,7 +145,8 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     case injected_animation_id: return {L"Применяет ту же настройку к сочетаниям, которые отправляют приложения.", L"Applies the same desktop animation setting to shortcuts sent by apps."};
     case animations_id: return {L"Меняет системную настройку анимации интерфейса Windows.", L"Changes the Windows interface animation setting."};
     case num_lock_on_start_id: return {L"Включает цифровой блок при открытии Free Magic.", L"Turns on Num Lock when Free Magic starts."};
-    case autostart_id: return {L"Запускает Free Magic автоматически при входе в ваш сеанс.", L"Starts Free Magic when you sign in to Windows."};
+    case autostart_id: return {L"Запускает Free Magic при входе в Windows и после успешного обновления.",
+        L"Starts Free Magic when you sign in to Windows and after a successful update."};
     case start_minimized_id: return {L"Запускает приложение в области уведомлений и скрывает главное окно.", L"Starts Free Magic in the notification area with its main window hidden."};
     case splash_id: return {L"Показывает окно запуска до загрузки интерфейса.", L"Shows the startup window while Free Magic loads."};
     case advanced_config_id: return {L"Показывает параметры восстановления драйвера после сна.", L"Shows the advanced driver recovery settings for wake from sleep."};

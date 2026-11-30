@@ -57,6 +57,8 @@ Use **Apple keyboard layouts** to check for Russian (Magic Utilities) or to open
 
 When you choose **Download and install**, Free Magic shows the download and signature verification. Windows then asks for approval to run the installer, which shows its own progress. An update started in 0.1.0.23 displays the new progress window once the installer runs.
 
+With **Start at Windows sign-in** enabled, Free Magic starts when you close the installer after a successful update. **Start minimized to the tray** controls whether its main window opens. If Windows needs to restart, Free Magic starts when you sign in again.
+
 ## When the keyboard stops responding
 
 Open **Overview** to see whether Windows detects the keyboard and whether the filter responds. If the device is detected, try **More settings → A1843 recovery → Restart Free Magic** first. Restarting the driver or reinstalling the device node may prompt for administrator approval.

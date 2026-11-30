@@ -723,3 +723,15 @@ Debug and Release passed all six CTest checks, including the regression for a st
 The signed installer upgraded 0.1.0.24 to 0.1.0.25 in a QEMU overlay with virtual USB A1843. The installer displayed progress and returned `0`. The saved profile matched, and the driver retained its original hash and passed the control probe. The guest had no usable virtual network adapter, so it installed the same verified file from a read-only ISO. The public HTTPS download passed separately. The lab manifest now offers 0.1.0.25. Evidence is in `build/vm/update-0125` and `build/release-0125`.
 
 > Resume Free Magic from checkpoint 136. Record the result of my in-app 0.1.0.24 → 0.1.0.25 update. Compare the app and a direct Bluetooth reading when the physical A1843 reports a lower charge. Preserve the working Windows pairing.
+
+### 137. Launch after an update
+
+The installer uses **Start at Windows sign-in** for updates to an existing installation. After a successful update, closing setup starts Free Magic in the original Windows session with ordinary user rights. The **Start minimized to the tray** preference controls window visibility. An update that requires a reboot uses the existing sign-in launch on the next session. Quiet installs leave app launch to the caller.
+
+Debug and Release passed all six CTest checks. The updater cleanup and switcher tests passed. The local installer passed the updater's version and pinned certificate checks.
+
+In an isolated Windows 11 QEMU overlay, the signed candidate was installed interactively over an existing 0.1.0.25. With both preferences enabled, setup returned `0` and started a new `--after-update` process in the same user session with `TokenElevation=0` and the main window hidden. With sign-in startup disabled, installation returned `0` and the app stayed closed throughout a 12-second observation. Both runs preserved the profile and the selected startup preferences. A direct `--after-update` launch with tray startup disabled showed the main window. See `build/vm/autostart-update/serial.log`.
+
+A separate post-update launch removed the completed download with standard file attributes and kept directories with a live owner or no owner marker. Files copied from the read-only ISO initially carried a read-only attribute that the downloader does not set.
+
+> Resume Free Magic from checkpoint 137. Publish the next test release and verify the in-app update from 0.1.0.25 over public HTTPS in QEMU. Check launch with the sign-in option enabled and disabled, tray behavior, and profile preservation. Preserve the physical A1843 Bluetooth pairing.

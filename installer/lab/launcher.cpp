@@ -1,21 +1,120 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
+#include <objbase.h>
+#include <exdisp.h>
+#include <sddl.h>
+#include <shldisp.h>
 #include <shlobj.h>
 #include <winternl.h>
+#include <wrl/client.h>
 
 #include <atomic>
 #include <cwchar>
 #include <filesystem>
 #include <future>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "../../src/command_line.h"
+#include "../../src/startup_registration.h"
 
 namespace fs = std::filesystem;
 
 enum class InstallStage { preparing, installing, cleaning };
+enum class RelaunchState { disabled, unavailable, ready };
+
+struct RelaunchPlan {
+    RelaunchState state = RelaunchState::disabled;
+    DWORD desktopProcess = 0;
+};
+
+static bool regular_file(const fs::path& file)
+{
+    const auto attributes = GetFileAttributesW(file.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+        !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+}
+
+static RelaunchPlan desktop_relaunch_plan()
+{
+    constexpr RelaunchPlan unavailable{RelaunchState::unavailable};
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetShellWindow(), &pid);
+    if (!pid) return unavailable;
+    const auto process = std::unique_ptr<void, decltype(&CloseHandle)>(
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), CloseHandle);
+    HANDLE desktopToken = nullptr;
+    if (!process || !OpenProcessToken(process.get(), TOKEN_QUERY, &desktopToken)) return unavailable;
+    const auto token = std::unique_ptr<void, decltype(&CloseHandle)>(desktopToken, CloseHandle);
+    DWORD size = 0;
+    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &size);
+    if (!size) return unavailable;
+    std::vector<BYTE> user(size);
+    PWSTR sid = nullptr;
+    if (!GetTokenInformation(token.get(), TokenUser, user.data(), size, &size) ||
+        !ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, &sid)) return unavailable;
+    const auto freeSid = std::unique_ptr<wchar_t, decltype(&LocalFree)>(sid, LocalFree);
+    const auto key = std::wstring(sid) + L'\\' + free_magic::startupRunKey;
+    const auto startup = RegGetValueW(HKEY_USERS, key.c_str(), free_magic::startupRunValue, RRF_RT_REG_SZ, nullptr, nullptr, &size);
+    if (startup == ERROR_FILE_NOT_FOUND || startup == ERROR_PATH_NOT_FOUND || startup == ERROR_UNSUPPORTED_TYPE) return {};
+    if (startup != ERROR_SUCCESS) return unavailable;
+    TOKEN_ELEVATION elevation{};
+    DWORD session = 0, desktopSession = 0;
+    if (!GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &size) || elevation.TokenIsElevated ||
+        !GetTokenInformation(token.get(), TokenSessionId, &desktopSession, sizeof(desktopSession), &size) ||
+        !ProcessIdToSessionId(GetCurrentProcessId(), &session) || session != desktopSession) return unavailable;
+    return {RelaunchState::ready, pid};
+}
+
+static bool launch_in_desktop(const fs::path& app, DWORD desktopProcess)
+{
+    if (!regular_file(app) || FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return false;
+    const bool launched = [&] {
+        using Microsoft::WRL::ComPtr;
+        ComPtr<IShellWindows> windows;
+        if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(windows.GetAddressOf())))) return false;
+        VARIANT empty{};
+        long handle = 0;
+        ComPtr<IDispatch> desktopDispatch;
+        if (windows->FindWindowSW(&empty, &empty, SWC_DESKTOP, &handle, SWFO_NEEDDISPATCH,
+                desktopDispatch.GetAddressOf()) != S_OK || !desktopDispatch) return false;
+        // Ask the desktop shell to launch as the original user, including after UAC with another account.
+        ComPtr<IServiceProvider> services;
+        ComPtr<IShellBrowser> browser;
+        ComPtr<IShellView> view;
+        if (FAILED(desktopDispatch.As(&services)) ||
+            FAILED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(browser.GetAddressOf()))) ||
+            FAILED(browser->QueryActiveShellView(view.GetAddressOf()))) return false;
+        HWND viewWindow = nullptr;
+        DWORD viewProcess = 0, currentProcess = 0;
+        if (FAILED(view->GetWindow(&viewWindow))) return false;
+        GetWindowThreadProcessId(viewWindow, &viewProcess);
+        GetWindowThreadProcessId(GetShellWindow(), &currentProcess);
+        if (viewProcess != desktopProcess || currentProcess != desktopProcess) return false;
+        ComPtr<IDispatch> background;
+        ComPtr<IShellFolderViewDual> folder;
+        ComPtr<IDispatch> application;
+        ComPtr<IShellDispatch2> shell;
+        if (FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.GetAddressOf()))) ||
+            FAILED(background.As(&folder)) ||
+            FAILED(folder->get_Application(application.GetAddressOf())) || FAILED(application.As(&shell))) return false;
+        const auto file = std::unique_ptr<wchar_t, decltype(&SysFreeString)>(SysAllocString(app.c_str()), SysFreeString);
+        const auto args = std::unique_ptr<wchar_t, decltype(&SysFreeString)>(
+            SysAllocString(free_magic::afterUpdateArgument), SysFreeString);
+        if (!file || !args) return false;
+        VARIANT parameters{}, show{};
+        parameters.vt = VT_BSTR;
+        parameters.bstrVal = args.get();
+        show.vt = VT_I4;
+        show.lVal = SW_SHOWNORMAL;
+        return shell->ShellExecute(file.get(), parameters, empty, empty, show) == S_OK;
+    }();
+    CoUninitialize();
+    return launched;
+}
 
 static bool test_signing_active()
 {
@@ -108,6 +207,7 @@ static DWORD install_bundle(const fs::path& stage, const fs::path& logPath, std:
 
 struct InstallProgress {
     bool russian;
+    RelaunchPlan relaunch;
     std::atomic<InstallStage> stage{InstallStage::preparing};
     std::future<DWORD> work;
     InstallStage displayed = InstallStage::preparing;
@@ -127,6 +227,18 @@ struct InstallProgress {
             return text(L"Подготовка к установке…", L"Preparing installation…");
         }
     }
+
+    const wchar_t* success_details() const {
+        if (relaunch.state == RelaunchState::ready) {
+            return text(L"Free Magic запустится после закрытия установщика.", L"Free Magic will start when you close setup.");
+        }
+        if (relaunch.state == RelaunchState::unavailable) {
+            return text(L"Автоматический запуск недоступен. Откройте Free Magic через меню «Пуск».",
+                L"Automatic launch is unavailable. Open Free Magic from Start.");
+        }
+        return text(L"Закройте установщик и откройте Free Magic через меню «Пуск».",
+            L"Close setup, then open Free Magic from Start.");
+    }
 };
 
 static HRESULT CALLBACK show_install_progress(HWND window, UINT message, WPARAM, LPARAM, LONG_PTR context)
@@ -144,8 +256,7 @@ static HRESULT CALLBACK show_install_progress(HWND window, UINT message, WPARAM,
             const auto title = installed ? progress.text(L"Free Magic установлена", L"Free Magic is installed")
                 : progress.text(L"Установка завершилась с ошибкой", L"Installation failed");
             wchar_t error[256]{};
-            const wchar_t* details = progress.text(L"Закройте установщик и откройте Free Magic через меню «Пуск».",
-                L"Close setup, then open Free Magic from Start.");
+            const wchar_t* details = progress.success_details();
             if (!installed) {
                 std::swprintf(error, ARRAYSIZE(error), progress.text(
                     L"Код ошибки: %lu. Журнал Free Magic Lab Update.log находится в папке Program Files.",
@@ -197,7 +308,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
     if (!CreateDirectoryW(stage.c_str(), nullptr)) return 13;
     const auto logPath = base / L"Free Magic Lab Update.log";
     if (quiet) return static_cast<int>(install_bundle(stage, logPath));
+    const auto installedApp = base / L"Free Magic A1843" / L"FreeMagic.exe";
+    if (regular_file(installedApp)) progress.relaunch = desktop_relaunch_plan();
 
+    bool completionDisplayed = false;
     try {
         progress.work = std::async(std::launch::async, [&] { return install_bundle(stage, logPath, &progress.stage); });
     } catch (...) {
@@ -213,19 +327,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
         dialog.pfCallback = show_install_progress;
         dialog.lpCallbackData = reinterpret_cast<LONG_PTR>(&progress);
         TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
-        if (!progress.work.valid()) return static_cast<int>(progress.result);
-        progress.result = progress.work.get();
+        completionDisplayed = !progress.work.valid();
+        if (!completionDisplayed) progress.result = progress.work.get();
     }
 
     const auto result = progress.result;
-    if (result == ERROR_SUCCESS_REBOOT_REQUIRED) {
+    if (!completionDisplayed && result == ERROR_SUCCESS_REBOOT_REQUIRED) {
         MessageBoxW(nullptr, progress.text(L"Free Magic установлена. Перезапустите Windows, чтобы обновить драйвер.",
             L"Free Magic is installed. Restart Windows to finish updating the driver."), installerTitle, MB_OK | MB_ICONINFORMATION);
-    } else if (result) {
+    } else if (!completionDisplayed && result) {
         const auto message = L"Free Magic lab setup exited with code " + std::to_wstring(result) +
             L". See Free Magic Lab Update.log in Program Files.";
         MessageBoxW(nullptr, message.c_str(), installerTitle, MB_OK | MB_ICONERROR);
-    } else {
+    } else if (!completionDisplayed) {
+        MessageBoxW(nullptr, progress.success_details(), installerTitle, MB_OK | MB_ICONINFORMATION);
+    }
+    if (result == ERROR_SUCCESS && progress.relaunch.state == RelaunchState::ready &&
+        !launch_in_desktop(installedApp, progress.relaunch.desktopProcess)) {
         MessageBoxW(nullptr, progress.text(L"Free Magic установлена. Откройте её через меню «Пуск».",
             L"Free Magic is installed. Open it from Start."), installerTitle, MB_OK | MB_ICONINFORMATION);
     }

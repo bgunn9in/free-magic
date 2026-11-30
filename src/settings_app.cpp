@@ -23,6 +23,7 @@
 #include "settings_hints.h"
 #include "settings_store.h"
 #include "settings_text.h"
+#include "startup_registration.h"
 #include "update_check.h"
 #include "update_install.h"
 #include "usb_battery.h"
@@ -83,8 +84,6 @@ constexpr unsigned device_name_limit = 63;
 constexpr wchar_t magic_layouts_website[] = L"https://magicutilities.net/magic-keyboard/help/keyboard-layouts";
 constexpr wchar_t window_class[] = L"FreeMagicA1843Settings";
 constexpr DWORD settings_window_style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-constexpr wchar_t run_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t run_value[] = L"Free Magic";
 constexpr UINT tray_message = WM_APP + 1;
 constexpr UINT battery_message = WM_APP + 2;
 constexpr UINT_PTR poll_timer = 1;
@@ -294,7 +293,7 @@ constexpr bool auto_suspend_enabled(DWORD options, DWORD trigger)
 bool autostart_enabled()
 {
     DWORD size = 0;
-    return RegGetValueW(HKEY_CURRENT_USER, run_key, run_value, RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS;
+    return RegGetValueW(HKEY_CURRENT_USER, startupRunKey, startupRunValue, RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS;
 }
 
 std::wstring executable_path()
@@ -307,7 +306,7 @@ std::wstring executable_path()
 bool set_autostart(bool enabled)
 {
     if (!enabled) {
-        const auto status = RegDeleteKeyValueW(HKEY_CURRENT_USER, run_key, run_value);
+        const auto status = RegDeleteKeyValueW(HKEY_CURRENT_USER, startupRunKey, startupRunValue);
         return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
     }
     const auto path = executable_path();
@@ -315,7 +314,7 @@ bool set_autostart(bool enabled)
         return false;
     }
     const auto command = L"\"" + path + L"\" --startup";
-    return RegSetKeyValueW(HKEY_CURRENT_USER, run_key, run_value, REG_SZ, command.c_str(),
+    return RegSetKeyValueW(HKEY_CURRENT_USER, startupRunKey, startupRunValue, REG_SZ, command.c_str(),
                            static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 
@@ -3585,18 +3584,28 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show)
         filter.refresh();
         return filter.poll(Profile{}).empty() ? 1 : 0;
     }
+    const bool afterUpdate = arguments == afterUpdateArgument;
     const HANDLE instanceLock = CreateMutexW(nullptr, FALSE, L"Local\\FreeMagicA1843Settings");
     if (instanceLock && GetLastError() == ERROR_ALREADY_EXISTS) {
         CloseHandle(instanceLock);
-        if (const HWND existing = FindWindowW(window_class, nullptr)) {
-            PostMessageW(existing, WM_COMMAND, open_id, 0);
+        if (!afterUpdate) {
+            if (const HWND existing = FindWindowW(window_class, nullptr)) {
+                PostMessageW(existing, WM_COMMAND, open_id, 0);
+            }
         }
         return 0;
     }
-    QueueUserWorkItem([](void*) -> DWORD {
-        try { UpdateInstaller::cleanupAbandoned(); } catch (...) {}
+    QueueUserWorkItem([](void* retry) -> DWORD {
+        try {
+            UpdateInstaller::cleanupAbandoned();
+            if (retry) {
+                // The installer can still hold its downloaded executable while it exits.
+                Sleep(2000);
+                UpdateInstaller::cleanupAbandoned();
+            }
+        } catch (...) {}
         return 0;
-    }, nullptr, WT_EXECUTEDEFAULT);
+    }, reinterpret_cast<void*>(static_cast<UINT_PTR>(afterUpdate)), afterUpdate ? WT_EXECUTELONGFUNCTION : WT_EXECUTEDEFAULT);
     DWORD savedLanguage = 0;
     DWORD languageSize = sizeof(savedLanguage);
     setSettingsLanguage(languageFromWindows());
