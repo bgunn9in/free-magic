@@ -588,3 +588,13 @@ In the Windows 11 QEMU guest, Free Magic loaded the saved Left Option → Ctrl p
 The Bluetooth fixture reconnected through the existing pair with Windows discovery open. Before the USB trial, the fixture status kept reporting a Bluetooth channel after Windows had dropped the HID device, so the virtual radio was removed from QEMU to isolate USB. The saved fixture keys matched the baseline. The host Bluetooth device and installed Free Magic executable also matched the baseline, and the physical A1843 node reported OK. Evidence is in `build/vm/modifier-121-held/result.json`, `serial.log` and `actions.jsonl`.
 
 > Resume Free Magic from checkpoint 122. On the QEMU stand, check held Left Option → Ctrl across a supported sleep or hibernation cycle, then verify that the first press and release after resume reach Windows. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 123. Held Left Ctrl cleared across USB hibernation
+
+Windows 11 ran in a separate QEMU disk layer with a virtual USB A1843 and the saved `Left Option → Ctrl` profile. The guest supported S4 hibernation. Its graphics stack disabled S3. The observer saw Left Ctrl held when it requested hibernation, and the fixture sent no release report before power-off. Kernel-Power events 42 and 107 confirmed entry to and resume from state 5 (S4).
+
+QEMU powered off for S4. The test relaunched it with the same disk layer and reattached the same virtual USB fixture. The resumed observer reported Left Ctrl up before unlock. A second check on the interactive desktop also found Ctrl up before any new A1843 input. The first Left Option press and release reached Raw Input as Left Ctrl (`0x1D`) from the same USB HID device. The system key state changed from up to down and back up. The Free Magic process and saved profile matched before and after hibernation.
+
+The physical A1843 Bluetooth node stayed OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The result, serial traces and QMP events are in `build/vm/modifier-122-power`.
+
+> Resume Free Magic from checkpoint 123. Repeat the held `Left Option → Ctrl` test across S4 with the virtual Bluetooth A1843. Verify reconnection through the saved guest pair, then check Ctrl state and the first press and release. Preserve the physical A1843 Bluetooth pair on the host.
