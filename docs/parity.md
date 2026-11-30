@@ -608,3 +608,13 @@ Windows restored its existing Bluetooth pair. The Bluetooth API reported the sam
 The physical A1843 Bluetooth node remained OK on the host. Its instance hash and the installed Free Magic executable hash matched the baseline. The acceptance result and serial, QMP and fixture logs are in `build/vm/modifier-123-bt-power`.
 
 > Resume Free Magic from checkpoint 124. On the virtual Bluetooth A1843, verify that a shortcut using the saved `Left Option → Ctrl` mapping works after S4 and that the next plain key reaches Windows with Ctrl released. Preserve the physical A1843 Bluetooth pair on the host.
+
+### 125. Ctrl+A and the following plain key verified after Bluetooth hibernation
+
+The initial QEMU run queued HID reports while the virtual Bluetooth controller was idle. Disabling USB selective suspend in the guest power plan did not resolve the delay. The repeat used a separate Windows 11 overlay. The fixture did not advertise USB Remote Wake, and before S4 Windows confirmed that power management was disabled for the synthetic radio. Kernel-Power events 42 and 107 confirmed S4 entry and resume. The saved Bluetooth pair, fixture key store, Free Magic process and modifier profile matched the baseline. [Microsoft's device power management reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/wmi-and-the-power-management-tab)
+
+After resume, `Left Option + A` selected all of `Free Magic` in a focused Windows Rich Edit field. The Bluetooth Raw Input trace recorded both edges of `A` with Left Ctrl down. Releasing Option produced a Left Ctrl break and left the text selected. The next standalone `A` came from the same Bluetooth HID collection with Left Ctrl up on both edges and replaced the selection with `a`.
+
+The physical A1843 Bluetooth node remained OK. Its instance hash and the installed Free Magic executable hash matched before and after the test. The result, traces and selection screenshots are in `build/vm/modifier-124-bt-chord-stable`. The earlier radio delay is recorded in `build/vm/modifier-124-bt-chord`.
+
+> Resume Free Magic from checkpoint 125. Repeat `Left Option + A` and the following standalone `A` after S4 on the virtual USB A1843. Verify selection in the text field and both edges in Raw Input. Preserve the physical A1843 Bluetooth pair on the host.
