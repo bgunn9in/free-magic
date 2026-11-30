@@ -679,3 +679,11 @@ The release includes the redesigned settings window, English and Russian tooltip
 All six CTest checks passed in both configurations, along with the switcher regressions and updater cleanup test. GitHub Actions passed in Debug and Release. The four public release assets matched their local SHA-256 hashes after anonymous download. The native updater accepted the public installer using the pinned publisher and the expected version. The lab Stable manifest now points to this release. The production manifest stays at `0.0.0.0`. [Release](https://github.com/bgunn9in/free-magic/releases/tag/v0.1.0.23) · [Windows checks](https://github.com/bgunn9in/free-magic/actions/runs/46372930776)
 
 > Resume Free Magic from checkpoint 131. Verify the built-in 0.1.0.22 → 0.1.0.23 update through the public lab Stable channel in a QEMU overlay and compare the profile and downloaded installer cleanup. Preserve the physical A1843 Bluetooth pair.
+
+### 132. Published 0.1.0.23 installer verified in QEMU
+
+QEMU ran the public installer over 0.1.0.22 in an isolated Windows 11 overlay with a virtual USB A1843. Windows verified Free Magic Local Test as the publisher. The installer returned `0`. The registered version and executable hash matched 0.1.0.23. The saved `Left Option → Ctrl` profile, display name, battery saver and update settings all matched their baselines. The filter was running with the original SYS hash, and the control probe succeeded.
+
+The first two guest boots stalled. The third guest booted with the network devices added after sign-in, but Windows had no IP adapter and could not resolve `raw.githubusercontent.com`. The public HTTPS download and the native updater's version and publisher checks passed outside the guest. The signed installer was brought into the guest on a read-only ISO. A single end-to-end in-app update and its download-directory cleanup remain open. The serial evidence and QMP trace are in `build/vm/update-0123-public-hotplug`. The host's physical A1843 Bluetooth instance and installed 0.1.0.22 executable matched their baselines during publication.
+
+> Resume Free Magic from checkpoint 132. Record my results from using 0.1.0.23 in everyday work. If I report an update failure, collect the updater message and verify the Stable feed, version and publisher pin. Preserve the working A1843 Bluetooth pair.
