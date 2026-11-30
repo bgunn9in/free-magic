@@ -2286,9 +2286,11 @@ struct WindowState {
                     bluetoothBatteryReading = {};
                 }
                 const auto driverSample = wireless->battery | (static_cast<unsigned>(wireless->batteryFlags) << 8);
-                const auto canRead = filter.canControlBluetooth();
-                if (canRead) wirelessBattery.request(read_battery<true>, 15 * 60 * 1000);
-                const auto directSample = canRead ? std::optional{wirelessBattery.status.load()} : std::nullopt;
+                const auto directSample = filter.canControlBluetooth() ? std::optional{wirelessBattery.status.load()} : std::nullopt;
+                if (directSample) {
+                    const auto interval = (*directSample & 0xff) == unknownBattery ? 60 * 1000 : 15 * 60 * 1000;
+                    wirelessBattery.request(read_battery<true>, interval);
+                }
                 const auto reading = bluetoothBatteryReading.update(driverSample, directSample);
                 battery = reading & 0xff;
                 batteryFlags = reading >> 8;

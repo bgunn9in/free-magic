@@ -167,10 +167,23 @@ int main()
     assert(!a1843::decodeBluetoothBattery(batteryReport.data(), 2, battery));
 
     std::array<unsigned char, 4> batteryPacket{0xa1, 0x90, 0x05, 100};
-    assert(a1843::decodeBluetoothBattery(a1843::hidpInputReport(batteryPacket.data(), 4), 3, battery));
+    assert(a1843::decodeHidpBattery(batteryPacket.data(), batteryPacket.size(), battery));
     assert(battery.percent == 100 && battery.fullyCharged);
+    std::array<unsigned char, 5> wrappedBattery{0xa1, 0xf0, 0x90, 0x03, 82};
+    assert(a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size(), battery));
+    assert(battery.percent == 82 && battery.charging && !battery.fullyCharged);
+    assert(!a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size() - 1, battery));
+    wrappedBattery[4] = 101;
+    assert(!a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size(), battery));
+    wrappedBattery = {0xa1, 0xf1, 0x90, 0x03, 82};
+    assert(!a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size(), battery));
+    wrappedBattery = {0xa1, 0xf0, 0x01, 0x03, 82};
+    assert(!a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size(), battery));
+    wrappedBattery = {0xa2, 0xf0, 0x90, 0x03, 82};
+    assert(!a1843::decodeHidpBattery(wrappedBattery.data(), wrappedBattery.size(), battery));
+    assert(!a1843::decodeHidpBattery(nullptr, wrappedBattery.size(), battery));
     batteryPacket[0] = 0xa2;
-    assert(!a1843::hidpInputReport(batteryPacket.data(), 4));
+    assert(!a1843::decodeHidpBattery(batteryPacket.data(), batteryPacket.size(), battery));
     assert(!a1843::hidpInputReport(batteryPacket.data(), 1));
     assert(!a1843::hidpInputReport(nullptr, 4));
 

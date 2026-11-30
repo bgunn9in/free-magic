@@ -66,6 +66,10 @@ static void SetBluetoothControl(WDFDEVICE device, BluetoothControl channel)
             KeSetEvent(&state->handshakeReady, IO_NO_INCREMENT, FALSE);
         }
         if (state->bluetoothControl != channel) {
+            if (state->bluetoothControl.handle) {
+                state->status.battery = unknownBattery;
+                state->status.batteryFlags = 0;
+            }
             state->resetInput();
             state->stackWrites.reconnect();
             state->handshakeAmbiguous = false;

@@ -753,3 +753,39 @@ A second Windows 11 QEMU overlay started from published 0.1.0.25. The VirtIO net
 After guest UAC approval and setup completion, Free Magic 0.1.0.26 started in the tray in the same user session with `TokenElevation=0`. The installed executable matched the release hash. The saved keyboard profile and sign-in setting matched their baselines. The completed download directory was removed. Screenshots, serial output, QMP events, and CPU reset output are in `build/vm/update-0126-public`.
 
 > Resume Free Magic from checkpoint 139. Record everyday results from Free Magic 0.1.0.26 on my physical A1843, including the first launch after updating and the battery reading. Preserve the working Bluetooth pairing.
+
+### 140. Magic Utilities and Free Magic battery paths compared
+
+REA 6.7.0 with Ghidra 12.1.4 analyzed the installed `MagicKeyboard.sys` 3.1.5.3 with SHA-256 `7147f006bd4ea56f61f73bd8e29bcc4339bdf96592c7a3f476f1c5fd8b6263ae`. At `0x1405182F0` the USB handler copies flags and percentage from the three-byte `90 flags percent` report. The Bluetooth handler at `0x14051BC64` recognizes `A1 90 flags percent` and `A1 F0 90 flags percent`. Its product check includes `026C`. Both paths write the same context fields. The status path at `0x140518D70` copies those fields through `0x140502160`. The context initializer at `0x140504AB4` sets both fields to `0xFFFFFFFF`.
+
+Free Magic 0.1.0.26 collects the four-byte Bluetooth form in its filter. The five-byte form falls outside its battery parser. The app can keep the last valid percentage on read failure and shows it without an age. An independent `HidD_GetInputReport` request on the physical A1843 returned `90-00-64` with the Free Magic filter active. The app showed 100%. This request used the Windows HID collection and did not ask the Free Magic profile interface for its cached value. The outer Bluetooth packet and a change below 100% remain unverified. The Bluetooth instance stayed the same.
+
+The installed Magic Keyboard Utilities 3.1.6.1 and service 3.1.5.2 are packed. The static GUI and service checks did not recover their battery logic. The vendor documents a 15-minute refresh and a manual gauge click. It records a Bluetooth power-cycle battery refresh defect, `DRV-75`, as fixed in 3.0.5.0. The evidence files are under `build/evidence/vendor-battery-driver` and `build/evidence/vendor-battery-app`. [Battery alerts](https://www.magicutilities.net/magic-keyboard/help/battery-alerts) · [DRV-75 release notes](https://magicutilities.net/download/changelog/all?catid=92&id=239%3Aversion-3-0-5-0&view=article)
+
+> Resume Free Magic from checkpoint 140. Test both 0x90 Bluetooth frame formats and stale battery recovery in QEMU using changing percentages and a same-address reconnect. Preserve the physical A1843 pairing.
+
+### 141. Bluetooth battery correction built and signed for the VM
+
+The filter now decodes both `A1 90` and `A1 F0 90` with the same percentage and flags validation. Replacing an active control channel clears the driver's previous battery sample. After a completed failed direct Bluetooth read, the app keeps the displayed value and retries after a minute. Successful direct readings keep the 15-minute interval.
+
+All six tests passed in Debug and Release. The report test covers both envelopes, charging flags and malformed inputs. WDK built runtime driver `0.1.0.13`. InfVerif and Inf2Cat passed, the driver's catalog verified, and the updater accepted the signed local installer in `build/battery-140/artifacts`. This candidate retains app version 0.1.0.26 for the VM comparison.
+
+> Resume Free Magic from checkpoint 141. Compare the original driver with the local candidate in the virtual Bluetooth A1843 guest. Verify changed percentages, a failed and recovered direct read, and a reconnect with the saved virtual pair.
+
+### 142. Both Bluetooth battery formats and recovery passed in QEMU
+
+In an isolated Windows 11 QEMU overlay, the original filter matched the published 0.1.0.26 SYS hash. Its guest app showed 71% after `A1 90 00 47`, then kept 71% after the virtual keyboard sent `A1 F0 90 00 42` while rejecting direct HID reads. After installing the signed candidate and restarting the guest, the app and loaded SYS matched the candidate hashes. The UI showed 75% after `A1 90 00 4B` and 64% after `A1 F0 90 00 40` with direct reads still rejected.
+
+One manual refresh returned a negative HID response and the UI kept 64%. Without another click or interrupt report, Free Magic retried after 60.3 seconds and displayed the direct reading of 63%. Disconnecting the virtual keyboard cleared the reading. After reconnecting to the same virtual Bluetooth address, the UI waited for a battery sample and displayed 58% from `A1 F0 90 00 3A` while direct reads still failed. The copied virtual link-key store matched its baseline. Logs and screenshots are in `build/vm/battery-140`.
+
+The host A1843 Bluetooth instance kept the same hash and status OK. The host app hash still matches published 0.1.0.26. The guest shut down normally.
+
+> Resume Free Magic from checkpoint 142. Build the next test release with driver 0.1.0.13 and repeat the battery check on the physical A1843 when the HID reading changes. Preserve the working Bluetooth pairing.
+
+### 143. Free Magic 0.1.0.27 release candidate built
+
+The signed Windows 11 x64 installer embeds the exact `0.1.0.13` driver package verified at checkpoint 142. The app and installer are both `0.1.0.27`, and the app uses the existing lab feed and publisher pin. Debug and Release passed the app and updater tests. The switcher tests passed. The driver catalog verified. The updater accepted the signed installer and rejected the wrong version and publisher. Evidence is in `build/release-0127`.
+
+At the start of the release, a direct Windows HID read of the physical A1843 still returned `90-00-64` (100% without charging). The running 0.1.0.26 app showed 100%, and the Bluetooth instance matched its baseline.
+
+> Resume Free Magic from checkpoint 143. Verify the signed 0.1.0.26 → 0.1.0.27 upgrade and the active 0.1.0.13 filter in QEMU, then publish to lab Stable.

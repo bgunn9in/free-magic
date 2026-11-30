@@ -156,7 +156,7 @@ VOID ObserveBluetoothRead(WDFREQUEST request, WDFIOTARGET target, PWDF_REQUEST_C
 #ifdef FREE_MAGIC_RUNTIME
         free_magic::driver::ObserveControlReply(WdfIoTargetGetDevice(target), transfer, packet);
 #endif
-        if (size == keyboardReportSize + 1 || size == bluetoothBatteryReportSize + 1) {
+        if (size == keyboardReportSize + 1) {
             const auto* report = hidpInputReport(packet, size);
             if (logging && isKeyboardReport(report, size - 1)) {
                 const auto flags = report[specialKeyByte];
@@ -166,23 +166,21 @@ VOID ObserveBluetoothRead(WDFREQUEST request, WDFIOTARGET target, PWDF_REQUEST_C
                         TraceLoggingBoolean((flags & ejectMask) != 0, "Eject"));
                 }
             }
-            BluetoothBatteryState battery{};
-            if (decodeBluetoothBattery(report, size - 1, battery)) {
-                if (logging) {
-                    TraceLoggingWrite(transportProvider, "BluetoothBattery", TraceLoggingLevel(informationalLevel),
-                        TraceLoggingUInt32(battery.percent, "Percent"),
-                        TraceLoggingBoolean(battery.charging, "Charging"),
-                        TraceLoggingBoolean(battery.fullyCharged, "FullyCharged"));
-                }
 #ifdef FREE_MAGIC_RUNTIME
-                free_magic::driver::SetBluetoothBattery(target, transfer.BtAddress, battery);
-#endif
-            }
-#ifdef FREE_MAGIC_RUNTIME
-            if (report && size == keyboardReportSize + 1) {
+            if (report) {
                 free_magic::driver::RewriteReport(target, packet + 1, size - 1, free_magic::Transport::bluetooth,
                                                     transfer.ChannelHandle, transfer.BtAddress);
             }
+#endif
+        } else if (BluetoothBatteryState battery{}; decodeHidpBattery(packet, size, battery)) {
+            if (logging) {
+                TraceLoggingWrite(transportProvider, "BluetoothBattery", TraceLoggingLevel(informationalLevel),
+                    TraceLoggingUInt32(battery.percent, "Percent"),
+                    TraceLoggingBoolean(battery.charging, "Charging"),
+                    TraceLoggingBoolean(battery.fullyCharged, "FullyCharged"));
+            }
+#ifdef FREE_MAGIC_RUNTIME
+            free_magic::driver::SetBluetoothBattery(target, transfer.BtAddress, battery);
 #endif
         }
     }

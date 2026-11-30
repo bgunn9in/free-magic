@@ -5,7 +5,7 @@ ClassGuid={E2F84CE7-8EFA-411C-AA69-97454CA4CB57}
 ExtensionId={F3D45539-71EA-4634-BE1F-AFB8B531545C}
 Provider=%Provider%
 CatalogFile=FreeMagicFilter.cat
-DriverVer=11/26/2026,0.1.0.12
+DriverVer=11/26/2026,0.1.0.13
 PnpLockdown=1
 
 [Manufacturer]

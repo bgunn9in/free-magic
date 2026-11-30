@@ -60,4 +60,14 @@ constexpr bool decodeBluetoothBattery(const unsigned char* bytes, unsigned long 
     return true;
 }
 
+constexpr bool decodeHidpBattery(const unsigned char* packet, unsigned long size,
+                                 BluetoothBatteryState& state) noexcept
+{
+    const auto* report = hidpInputReport(packet, size);
+    if (report && size == bluetoothBatteryReportSize + 2 && report[0] == 0xf0) {
+        return decodeBluetoothBattery(report + 1, size - 2, state);
+    }
+    return report && decodeBluetoothBattery(report, size - 1, state);
+}
+
 } // namespace free_magic::a1843
