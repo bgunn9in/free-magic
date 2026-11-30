@@ -133,14 +133,18 @@ constexpr std::array launch_values = {L"AppF16", L"AppF17", L"AppF18", L"AppF19"
 constexpr std::size_t launch_path_limit = 1024;
 constexpr std::wstring_view installed_app_prefix = L"app:";
 constexpr ULONG_PTR batteryReadingMask = 0xffff;
+
+constexpr ULONG_PTR next_battery_sample(ULONG_PTR snapshot, unsigned reading) {
+    return ((snapshot | batteryReadingMask) + 1) | reading;
+}
+
 struct BatteryReader {
     std::atomic<ULONG_PTR> status{unknownBattery};
     std::atomic_flag running;
     ULONGLONG lastPoll = 0;
 
     void invalidate() {
-        const auto generation = (status.load() | batteryReadingMask) + 1;
-        status.store(generation | unknownBattery);
+        status.store(next_battery_sample(status.load(), unknownBattery));
         lastPoll = 0;
     }
 
@@ -154,6 +158,23 @@ struct BatteryReader {
 };
 BatteryReader wiredBattery;
 BatteryReader wirelessBattery;
+
+struct BluetoothBatteryReading {
+    unsigned lastDriver = unknownBattery;
+    ULONG_PTR lastDirect = unknownBattery;
+    unsigned reading = unknownBattery;
+
+    constexpr unsigned update(unsigned driverSample, std::optional<ULONG_PTR> directSample) {
+        if (std::exchange(lastDriver, driverSample) != driverSample && (driverSample & 0xff) <= 100) {
+            reading = driverSample;
+        }
+        // The driver returns its last report on every poll. Only a changed report supersedes a direct read.
+        if (directSample && std::exchange(lastDirect, *directSample) != *directSample && (*directSample & 0xff) <= 100) {
+            reading = static_cast<unsigned>(*directSample & batteryReadingMask);
+        }
+        return reading;
+    }
+};
 
 ULONGLONG battery_clock()
 {
@@ -171,7 +192,7 @@ DWORD WINAPI read_battery(void* snapshot)
         const auto battery = Wireless ? readBluetoothBattery() : readUsbBattery();
         const unsigned reading = battery ? battery->percent | (battery->charging ? 0x200U : 0U) |
             (battery->fullyCharged ? 0x400U : 0U) : unknownBattery;
-        reader.status.compare_exchange_strong(expected, (expected & ~batteryReadingMask) | reading);
+        reader.status.compare_exchange_strong(expected, next_battery_sample(expected, reading));
     }
     reader.running.clear();
     return 0;
@@ -1565,6 +1586,7 @@ struct WindowState {
     std::future<BluetoothResult> bluetoothOperation;
     DWORD sessionId = 0;
     unsigned long long pairedAddress = 0;
+    BluetoothBatteryReading bluetoothBatteryReading;
     Transport connectionTransport = Transport::unknown;
     ULONGLONG filterRecoveryUntil = 0;
     NOTIFYICONDATAW icon{};
@@ -2244,7 +2266,7 @@ struct WindowState {
         unsigned batteryFlags = 0;
         Transport transport = Transport::unknown;
         const wchar_t* filterLabel = L"";
-        pairedAddress = 0;
+        const auto previousAddress = std::exchange(pairedAddress, 0ULL);
         if (sample) {
             const auto& devices = sample->devices;
             const auto wired = std::ranges::find(devices, Transport::usb, &DeviceStatus::transport);
@@ -2260,16 +2282,17 @@ struct WindowState {
                 transport = Transport::bluetooth;
                 text = keyboardName + tr(L" подключена по Bluetooth.");
                 pairedAddress = wireless->bluetoothAddress;
-                battery = wireless->battery;
-                batteryFlags = wireless->batteryFlags;
-                if (filter.canControlBluetooth()) {
-                    wirelessBattery.request(read_battery<true>, 15 * 60 * 1000);
-                    if (battery == unknownBattery) {
-                        const auto snapshot = wirelessBattery.status.load();
-                        battery = static_cast<unsigned>(snapshot & 0xff);
-                        batteryFlags = static_cast<unsigned>((snapshot & batteryReadingMask) >> 8);
-                    }
+                if (connectionTransport != transport || pairedAddress != previousAddress) {
+                    wirelessBattery.invalidate();
+                    bluetoothBatteryReading = {};
                 }
+                const auto driverSample = wireless->battery | (static_cast<unsigned>(wireless->batteryFlags) << 8);
+                const auto canRead = filter.canControlBluetooth();
+                if (canRead) wirelessBattery.request(read_battery<true>, 15 * 60 * 1000);
+                const auto directSample = canRead ? std::optional{wirelessBattery.status.load()} : std::nullopt;
+                const auto reading = bluetoothBatteryReading.update(driverSample, directSample);
+                battery = reading & 0xff;
+                batteryFlags = reading >> 8;
             } else if (!devices.empty()) {
                 text = keyboardName + tr(L" обнаружена. Ожидание входного отчёта.");
             } else if (model) {
@@ -3381,6 +3404,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 
 bool self_test() {
     if (!test_profile_writes()) return false;
+    static_assert([] {
+        BluetoothBatteryReading selected;
+        const auto fresh = next_battery_sample(unknownBattery, 0x200 | 82);
+        const auto failed = next_battery_sample(fresh, unknownBattery);
+        const auto repeated = next_battery_sample(failed, 0x200 | 82);
+        if (selected.update(100, unknownBattery) != 100 || selected.update(100, fresh) != (0x200 | 82) ||
+            selected.update(100, fresh) != (0x200 | 82) || selected.update(81, std::nullopt) != 81 ||
+            selected.update(81, fresh) != 81 ||
+            selected.update(81, failed) != 81 || selected.update(81, repeated) != (0x200 | 82)) return false;
+        selected = {};
+        return selected.update(unknownBattery, unknownBattery) == unknownBattery &&
+            selected.update(63, unknownBattery) == 63;
+    }());
     static_assert(trim_command_line(L"--driver-check ") == L"--driver-check");
     static_assert(trim_command_line(L" \t--quiet \t") == L"--quiet");
     static_assert(trim_command_line(L" \t").empty());

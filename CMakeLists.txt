@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FreeMagic VERSION 0.1.0.24 LANGUAGES CXX RC)
+project(FreeMagic VERSION 0.1.0.25 LANGUAGES CXX RC)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(FREE_MAGIC_RELEASE_BASE "https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates"
     CACHE STRING "HTTPS directory containing the three release manifests")

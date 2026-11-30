@@ -707,3 +707,11 @@ Anonymous downloads of all four release assets matched SHA-256. The 0.1.0.23 upd
 In the installed app, clicking F16 on the map opened Function keys and focused F16. A change to F16 stayed in the draft after switching to Power. Discard restored the saved F16 state. A separate change saved from Power persisted on Function keys. The compact header can truncate the word “charging” in English. Power shows the complete reading.
 
 > Resume Free Magic from checkpoint 134. Record my everyday results on 0.1.0.24. On the next release, verify the new in-app download and signature progress on a guest with working HTTPS. Preserve the physical A1843 Bluetooth pair.
+
+### 135. A1843 battery reading rechecked and Bluetooth refresh corrected
+
+Three active Bluetooth HID requests to the physical A1843 returned report `90-00-64` and decoded to 100% with charging off. The installed 0.1.0.24 also displayed 100% in each sample. The existing Bluetooth instance remained OK. The samples are in `build/evidence/a1843-host-0124-battery/bluetooth-samples.txt`. This check compared readings at the current charge level.
+
+The app now accepts a successful direct reading when the driver is still returning an older sample. A changed driver report can update the reading again. A failed direct read preserves the last available value, and a transport or address change starts a new Bluetooth reading. The regression covers 100% from the driver, 82% from a direct read, 81% from the driver, a read failure and a new connection. All six CTest checks passed in Debug and Release. The fix is in source for the next build.
+
+> Resume Free Magic from checkpoint 135. When the A1843 reports a lower charge over Bluetooth, compare the raw `0x90` reading and the app again. Preserve the saved Windows pairing.
