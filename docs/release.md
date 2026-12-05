@@ -2,7 +2,15 @@
 
 [Русская версия](release.ru.md)
 
-## Lab installation
+## Choose an operating mode
+
+Starting with 0.1.0.28, open the signed `FreeMagicSetup.exe` for a per-user installation. New installations use **Without driver**. This mode uses Windows HID, so it works without Test Mode or importing the test certificate. Updates keep the existing profile and driver choice. To update a legacy installation under Program Files, Windows can ask for elevation.
+
+On a test PC or VM, select **Settings → Operating mode → With driver**. Free Magic checks the current Test Mode and Secure Boot state and looks for the Magic Utilities driver before requesting administrator approval. If Secure Boot blocks Test Mode, **Without driver** stays available. If Windows allows the change, Free Magic explains what Test Mode does and enables it after you approve UAC. If Test Mode is already on, setup proceeds directly to the driver. Windows checks driver compatibility under its current policies. [Windows Test Mode](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) · [BitLocker recovery](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/preboot-recovery-screen)
+
+Free Magic verifies the installer against the project certificate before requesting elevation. UAC can show **Unknown publisher** until Windows trusts that certificate. When setup asks for a restart, save your work before approving it. Driver installation resumes after you sign in and Windows asks for administrator approval. Use **Continue switching** to retry if you cancel that prompt. To remove the filter, select **Without driver**. If Free Magic changed Test Mode, select **Restore Windows boot settings** after removing the filter. Mode switches keep the Windows Bluetooth pairing.
+
+## Legacy lab installation through 0.1.0.27
 
 Use an isolated Windows 11 x64 system or VM with test signing enabled. Take a snapshot before installing in a VM. If Magic Keyboard Utilities is installed on the test system, follow the migration steps below.
 
@@ -49,7 +57,7 @@ Setup checks for the `MagicKeyboard` driver service before changing the system. 
 
 ## Switch keyboard utilities
 
-Download the ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script, the signed 0.1.0.27 lab installer, and its public certificate. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Download the switcher ZIP](https://github.com/bgunn9in/free-magic/releases/download/v0.1.0.27/FreeMagic-Switcher-0.1.0.27.zip)
+Download the switcher ZIP, extract it in full, and double-click `Switch-Keyboards.cmd` on Windows 11. The archive includes the PowerShell script, the signed installer, and its public certificate. The menu can enable Free Magic, enable Magic Utilities, disable either utility, or disable both. From 64-bit Windows PowerShell, add `-Action Status` to read the app and driver state without requesting elevation. [Free Magic releases](https://github.com/bgunn9in/free-magic/releases)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
@@ -57,7 +65,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Switch-Keyboards.ps1
 
 Enabling a utility first disables the other one. Windows Plug and Play loads the selected driver when the A1843 connects. Disabling a utility stops it, disables its sign-in entries, backs up its driver package and removes the package from the Driver Store. The application files, settings, keyboard layouts and Bluetooth pairing stay in place.
 
-The menu asks before trusting the lab certificate on test-signing Windows. To switch back, Magic Keyboard Utilities must already be installed. When running the switcher from source, pass the folder containing the signed lab installer and its certificate with `-BundleDirectory`. The switcher verifies the installer before it removes an active driver.
+The menu asks before trusting the lab certificate on test-signing Windows. The 0.1.0.28 switcher also offers **Enable Free Magic without driver**. To switch back, Magic Keyboard Utilities must already be installed. When running the switcher from source, pass the folder containing the signed installer and its certificate with `-BundleDirectory`. The switcher verifies the driver installer before it removes an active driver.
 
 The switcher requests UAC for changes. When Windows requires a restart, it offers to restart after you save your work. Open the same script after signing in and press Enter to continue the saved action. Driver backups and `switch.log` are kept in `%SystemRoot%\System32\FreeMagicA1843Switch`. [PnPUtil return values](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-return-values)
 
@@ -73,7 +81,7 @@ Download and install is available for the default feed URLs when the app has a p
 
 ### Public lab feed
 
-Build the app with `FREE_MAGIC_RELEASE_BASE=https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates/lab` and the SHA-256 of the lab signing certificate in `FREE_MAGIC_UPDATE_PUBLISHER`. Select Stable in that build to use the lab manifest. Use a separate Windows test system with test signing enabled and memory integrity off. [Lab manifest](https://github.com/bgunn9in/free-magic/blob/main/updates/lab/stable.txt)
+Build the app with `FREE_MAGIC_RELEASE_BASE=https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates/lab` and the SHA-256 of the lab signing certificate in `FREE_MAGIC_UPDATE_PUBLISHER`. Select Stable in that build to use the lab manifest. Use a separate Windows test system for the test-signed driver. A driverless installation can verify the signed update against the built-in publisher pin without adding the project certificate to the Windows trust store. [Lab manifest](https://github.com/bgunn9in/free-magic/blob/main/updates/lab/stable.txt)
 
 To build the lab EXE, prepare the same `FreeMagic.exe`, `Version.txt`, and signed `Driver` directory used for the lab ZIP. Point CMake at that directory. Sign the generated `FreeMagicSetup.exe` with the pinned certificate before uploading it to a prerelease.
 

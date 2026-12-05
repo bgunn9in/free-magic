@@ -333,10 +333,27 @@ bool testKeyboardDeviceTargets()
 
 KeyboardPresence detectedMagicKeyboard()
 {
-    std::vector<wchar_t> ids;
-    if (presentDeviceIds(ids) != CR_SUCCESS) return {};
+    UINT count = 0;
+    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0 || !count) return {};
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    if (GetRawInputDeviceList(devices.data(), &count, sizeof(RAWINPUTDEVICELIST)) == UINT(-1)) return {};
     KeyboardPresence detected;
-    for (const auto* id = ids.data(); *id; id += wcslen(id) + 1) {
+    for (UINT index = 0; index < count; ++index) {
+        const auto& device = devices[index];
+        if (device.dwType != RIM_TYPEKEYBOARD) continue;
+        wchar_t path[512]{};
+        UINT size = ARRAYSIZE(path);
+        if (GetRawInputDeviceInfoW(device.hDevice, RIDI_DEVICENAME, path, &size) == UINT(-1)) continue;
+        constexpr std::wstring_view prefix = L"\\\\?\\HID#";
+        const std::wstring_view name(path);
+        if (!startsWithDeviceId(name, prefix)) continue;
+        std::wstring id(name.substr(prefix.size()));
+        for (auto& ch : id) if (ch == L'#') ch = L'\\';
+        const bool wireless = startsWithDeviceId(id, L"{00001124-0000-1000-8000-00805F9B34FB}");
+        id.insert(0, wireless ? L"BTHENUM\\" : L"USB\\");
+        auto collection = id.find(L"&col");
+        if (collection == id.npos) collection = id.find(L"&Col");
+        if (collection != id.npos) id.erase(collection, id.find(L'\\', collection) - collection);
         const auto candidate = magicKeyboardFromId(id);
         if (!candidate.model) continue;
         if (candidate.transport == Transport::usb && candidate.model->hasFilter) return candidate;

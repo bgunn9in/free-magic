@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FreeMagic VERSION 0.1.0.27 LANGUAGES CXX RC)
+project(FreeMagic VERSION 0.1.0.28 LANGUAGES CXX RC)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(FREE_MAGIC_RELEASE_BASE "https://raw.githubusercontent.com/bgunn9in/free-magic/main/updates"
     CACHE STRING "HTTPS directory containing the three release manifests")
@@ -32,9 +32,9 @@ if(MSVC)
     target_compile_options(free_magic_mapping PRIVATE /W4)
 endif()
 
-add_executable(free_magic_settings WIN32 src/settings_app.cpp src/settings_store.cpp src/filter_client.cpp src/windows_actions.cpp
+add_executable(free_magic_settings WIN32 src/settings_app.cpp src/settings_store.cpp src/filter_client.cpp src/windows_actions.cpp src/session_mapping.cpp
     src/settings_appearance.cpp src/settings_text.cpp src/settings_hints.cpp src/shortcut_dialog.cpp src/update_check.cpp src/update_install.cpp
-    src/usb_battery.cpp src/free_magic.rc)
+    src/usb_battery.cpp src/installer_signature.cpp src/free_magic.rc)
 target_compile_definitions(free_magic_settings PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
     FREE_MAGIC_VERSION=L"${PROJECT_VERSION}" FREE_MAGIC_RELEASE_BASE=L"${FREE_MAGIC_RELEASE_BASE}"
     FREE_MAGIC_RELEASE_PAGE=L"${FREE_MAGIC_RELEASE_PAGE}" FREE_MAGIC_UPDATE_PUBLISHER=L"${FREE_MAGIC_UPDATE_PUBLISHER}")

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('FreeMagic','MagicUtilities','DisableFreeMagic','DisableMagicUtilities','Off','Status')]
+    [ValidateSet('FreeMagic','FreeMagicWithoutDriver','MagicUtilities','DisableFreeMagic','DisableMagicUtilities','Off','Status')]
     [string]$Action,
     [string]$BundleDirectory,
     [switch]$Lab,
@@ -24,6 +24,11 @@ $apps = @{
     MagicUtilities = @{ Driver = 'MagicKeyboard'; Inf = 'MagicKeyboard.inf'; Provider = 'Magic Utilities Pty Ltd';
         Exe = Join-Path $vendorDirectory 'MagicKeyboardUtilities.exe'; Entry = 'Magic Keyboard Utilities'; Argument = '' }
 }
+$userProfile = if ($Worker -and $OriginSid -match '^S-1-\d+(?:-\d+)+$') {
+    $profileRegistry = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$OriginSid"
+    (Get-ItemProperty -LiteralPath $profileRegistry -ErrorAction SilentlyContinue).ProfileImagePath
+} else { $env:USERPROFILE }
+$userApp = if ($userProfile) { Join-Path $userProfile 'AppData\Local\Programs\Free Magic\FreeMagic.exe' }
 if (!$BundleDirectory) {
     $BundleDirectory = $PSScriptRoot
 }
@@ -35,6 +40,7 @@ $labPublisher = 'EF241F6BB9CE26BC3E34973ED183D2078C372C30699569085293A06C45C4F5F
 function Get-Plan([string]$Mode) {
     switch ($Mode) {
         'FreeMagic' { @{ Off = @('MagicUtilities'); On = 'FreeMagic' } }
+        'FreeMagicWithoutDriver' { @{ Off = @('FreeMagic','MagicUtilities'); On = '' } }
         'MagicUtilities' { @{ Off = @('FreeMagic'); On = 'MagicUtilities' } }
         'DisableFreeMagic' { @{ Off = @('FreeMagic'); On = '' } }
         'DisableMagicUtilities' { @{ Off = @('MagicUtilities'); On = '' } }
@@ -284,6 +290,7 @@ function Disable-Program([string]$Kind, [object[]]$Packages) {
         Stop-Service -Name $vendorService
     }
     $known = @($app.Exe)
+    if ($Kind -eq 'FreeMagic' -and $userApp) { $known += $userApp }
     $hashes = @($known | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
     $processes = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($app.Exe)) -ErrorAction SilentlyContinue |
@@ -302,6 +309,12 @@ function Disable-Program([string]$Kind, [object[]]$Packages) {
     if ((Get-DriverSetting $Kind).DeleteFlag -eq 1) { $script:restartNeeded = $true }
     if (!$restartNeeded -and (Get-DriverService $Kind).Status -eq 'Running') {
         throw "Windows still reports $($app.Driver) running. Check SetupAPI and the device stack."
+    }
+    if (!$restartNeeded -and $Kind -eq 'FreeMagic') {
+        $mode = 'HKLM:\SOFTWARE\FreeMagic\DriverMode'
+        if ($null -ne (Get-ItemProperty -LiteralPath $mode -ErrorAction SilentlyContinue).Enabled) {
+            Remove-ItemProperty -LiteralPath $mode -Name Enabled
+        }
     }
     if (!$restartNeeded) {
         if ($Packages.Count -and @(Get-Packages $Kind).Count) { throw "$($app.Inf) is still staged." }
@@ -556,8 +569,9 @@ if (!$Worker) {
     if (!$Action) {
         $choices = [ordered]@{
             '1' = 'FreeMagic'; '2' = 'MagicUtilities'; '3' = 'DisableFreeMagic'; '4' = 'DisableMagicUtilities'; '5' = 'Off'
+            '6' = 'FreeMagicWithoutDriver'
         }
-        Write-Host "`n1  Enable Free Magic`n2  Enable Magic Utilities`n3  Disable Free Magic`n4  Disable Magic Utilities`n5  Disable both`n0  Exit"
+        Write-Host "`n1  Enable Free Magic with driver`n2  Enable Magic Utilities`n3  Disable Free Magic`n4  Disable Magic Utilities`n5  Disable both`n6  Enable Free Magic without driver`n0  Exit"
         if ($pending) { Write-Host 'Press Enter to continue the pending action.' }
         do { $selected = Read-Host 'Action' } until ($choices.Contains($selected) -or $selected -eq '0' -or (!$selected -and $pending))
         if ($selected -eq '0') { exit 0 }
@@ -602,7 +616,30 @@ if (!$Worker) {
     }
     if ($result) { Write-Host "Switch stopped. See $stateDirectory\switch.log"; exit $result }
     $plan = Get-Plan $Action
-    if ($plan.On) {
+    if ($Action -eq 'FreeMagicWithoutDriver') {
+        $application = if (Test-Path -LiteralPath $apps.FreeMagic.Exe -PathType Leaf) { $apps.FreeMagic.Exe } else { $userApp }
+        if (!(Test-Path -LiteralPath $application -PathType Leaf)) {
+            $setup = Join-Path $BundleDirectory 'FreeMagicSetup.exe'
+            if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'FreeMagicSetup.exe is missing.' }
+            $lockedSetup = [IO.File]::Open($setup, 'Open', 'Read', 'Read')
+            try {
+                $signature = Get-AuthenticodeSignature -LiteralPath $setup
+                if ($signature.Status -notin 'Valid','NotTrusted','UnknownError' -or !$signature.SignerCertificate) {
+                    throw 'FreeMagicSetup.exe has an invalid signature.'
+                }
+                $hasher = [Security.Cryptography.SHA256]::Create()
+                try { $actual = [BitConverter]::ToString($hasher.ComputeHash($signature.SignerCertificate.RawData)).Replace('-', '') }
+                finally { $hasher.Dispose() }
+                if ($actual -cne $labPublisher) { throw 'FreeMagicSetup.exe has an unexpected publisher.' }
+                $installed = Start-Process -FilePath $setup -ArgumentList '--user-quiet' -Wait -PassThru
+                if ($installed.ExitCode) { throw "Free Magic base setup returned $($installed.ExitCode)." }
+            } finally { $lockedSetup.Dispose() }
+        }
+        $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        if (!(Test-Path -LiteralPath $run)) { New-Item -Path $run -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $run -Name 'Free Magic' -Value ('"' + $application + '" --startup')
+        Start-Process -FilePath $application -ArgumentList '--open'
+    } elseif ($plan.On) {
         $app = $apps[$plan.On]
         if ($plan.On -eq 'FreeMagic') { Start-Process -FilePath $app.Exe -ArgumentList '--open' }
         else { Start-Process -FilePath $app.Exe -WindowStyle Minimized }

@@ -6,7 +6,7 @@ Free Magic configures the Apple Magic Keyboard 2 with Numeric Keypad (A1843) on 
 
 ## Install and connect
 
-Follow the installation guide to install the app and filter. The public lab package uses a test certificate and requires Windows test signing. If you use Magic Keyboard Utilities on the same PC, use the switcher from the release ZIP to move between the two utilities. [Installation and migration](release.md)
+Install with `FreeMagicSetup.exe` on Windows 11 x64. New installations start without the filter. If you use Magic Keyboard Utilities on the same PC, use the switcher from the release ZIP to move between the two utilities. [Installation and migration](release.md)
 
 Plug in a Lightning cable that carries data, or add the keyboard under **Windows Settings → Bluetooth & devices**. If Windows displays a code, type it on the Apple keyboard and press Enter. Open Free Magic from the notification area after connecting.
 
@@ -18,12 +18,29 @@ Plug in a Lightning cable that carries data, or add the keyboard under **Windows
 
 Pause the pointer over a control or a choice in a list or menu to read its description. Use **Edit key assignments** to open the editor or **Keyboard shortcuts** to look up an action.
 
+## Operating modes
+
+| Feature | Without driver | With driver |
+| --- | --- | --- |
+| USB and Bluetooth typing, battery and alerts | Windows HID | Available |
+| Remapping standard keys | Optional, affects all keyboards in the signed-in session | A1843 only |
+| Fn, Eject and Fn shortcuts | Windows defaults for events it exposes | Configurable on A1843 |
+| Bluetooth commands to the A1843 | Driver required | Sleep, device rename and reset |
+
+Select the current mode in the top bar or use **Settings → Operating mode**. **Without driver** shows the connection, battery and alerts and leaves input to Windows. Turn on **Remap standard keys on all keyboards** to apply saved changes to ordinary keys that Windows reports. That option is off initially. It applies to other keyboards in the same Windows session, stops when you close Free Magic, and has the usual Windows restrictions on input to elevated apps and secure screens.
+
+Choose **With driver** for A1843-only remapping, Fn, Eject, Fn combinations and Bluetooth controls for the keyboard. Free Magic keeps your profile when you switch modes. For the test-signed driver, Free Magic explains any boot changes before Windows asks for administrator approval. If setup needs a restart, driver installation resumes after you sign in. Use **Continue switching** to retry if you cancel the prompt. [Test Mode and rollback](release.md#choose-an-operating-mode)
+
+![Operating mode dialog with a connected Bluetooth A1843](images/operating-mode-en.png)
+
 ## Keys
 
-1. Open **Keys** and choose a preset if you want to start from the Apple, Windows or macOS mappings.
+1. Open **Keys**. Choose **Apple**, **Windows** or **macOS** in the sidebar to start from its mappings.
 2. Select a modifier on the keyboard map. The top line identifies the physical key. The line below shows its assigned action.
 3. Select a role under **Assignment**. **Use preset** follows the selected preset. **Keep original role** uses the physical key’s standard Windows action.
 4. Click **Save**. You can switch pages while editing and save or discard the whole draft from any page. **Defaults** loads the original settings into the editor for review.
+
+Use **Without Fn** and **With Fn** above the keyboard to preview what the F1–F12 row does. **With Fn** is available when you use the driver. To change the behavior, select an F key to open its settings.
 
 ## Function keys
 
@@ -41,7 +58,7 @@ The switches under **F13–F19** enable the listed actions. Select **Apps for F1
 
 ## Settings
 
-Choose **English** or **Русский**. Free Magic restarts when you change the language. Under **Appearance**, choose **Light**, **Dark** or **Match Windows**. Both themes use mint to mark a selection and blue to show keyboard focus. [WINTERMUTE Desktop](https://github.com/bgunn9in/wintermute-desktop/blob/main/zebar/starter-local/wintermute-theme.css)
+Choose **English** or **Русский**. Free Magic restarts when you change the language. Use **Light** or **Dark** in the top bar to switch themes. To follow the system setting, choose **Match Windows** under **Appearance**. An amber highlight marks the active choice. A dotted outline shows keyboard focus.
 
 ![Settings page with the language and appearance selectors](images/settings-en.png)
 
@@ -55,7 +72,7 @@ Use **Apple keyboard layouts** to check for Russian (Magic Utilities) or to open
 
 **More settings** includes sign-in startup, the notification area, Bluetooth commands, desktop animation, and profile storage. **Settings storage** moves the profile between the current user's Windows registry and `%APPDATA%\FreeMagic\A1843.ini`. **Update settings** selects a channel and how often Free Magic checks. Select **Check for updates** to check immediately.
 
-When you choose **Download and install**, Free Magic shows the download and signature verification. Windows then asks for approval to run the installer, which shows its own progress. An update started in 0.1.0.23 displays the new progress window once the installer runs.
+When you choose **Download and install**, Free Magic shows the download and signature verification. The installer shows its own progress. Windows asks for approval if the update needs administrator rights.
 
 With **Start at Windows sign-in** enabled, Free Magic starts when you close the installer after a successful update. **Start minimized to the tray** controls whether its main window opens. If Windows needs to restart, Free Magic starts when you sign in again.
 

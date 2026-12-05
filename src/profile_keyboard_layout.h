@@ -16,7 +16,7 @@ struct ProfileKey {
 
 struct ProfileKeyPosition { int x, y, width, height; };
 
-inline constexpr ProfileKeyPosition profileKeyboardPlate{192, 141, 818, 274};
+inline constexpr ProfileKeyPosition profileKeyboardPlate{204, 179, 804, 245};
 
 template<typename Visit>
 constexpr void visit_profile_keys(Visit visit)
@@ -62,13 +62,13 @@ constexpr void visit_profile_keys(Visit visit)
                 const int left = width * used / total;
                 used += key.units;
                 if (!*key.legend) continue;
-                const int height = row == 4 && key.legend[0] == L'↵' ? 82 : 39;
-                visit(key, ProfileKeyPosition{origin + left, 149 + row * 43, width * used / total - left - 4, height});
+                const int height = row == 4 && key.legend[0] == L'↵' ? 75 : 36;
+                visit(key, ProfileKeyPosition{origin + left, 186 + row * 39, width * used / total - left - 4, height});
             }
         };
-        place(main[row], 199, 544);
-        place(nav[row], 748, 109);
-        place(number[row], 862, 144);
+        place(main[row], 211, 532);
+        place(nav[row], 747, 108);
+        place(number[row], 859, 146);
     }
 }
 

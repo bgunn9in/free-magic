@@ -805,3 +805,193 @@ In the second Windows 11 QEMU overlay, the installed 0.1.0.26 app got 0.1.0.27 f
 On the main Windows system, the running app and driver service matched the 0.1.0.27 release. The physical A1843 kept the same Bluetooth instance and status OK. Windows HID returned `90-00-64` (100% without charging), and Free Magic showed 100%. The physical check at a lower reported charge is pending. The measurement is in `build/release-0127/hardware-battery.txt`.
 
 > Resume Free Magic from checkpoint 145. When the physical A1843 reports less than 100%, compare the Windows HID `0x90` report with the Free Magic 0.1.0.27 display and record both values. Preserve the working Bluetooth pairing.
+
+### 146. Physical A1843 battery reading matched at 99%
+
+The user observed 99% in Magic Utilities and again after switching back to Free Magic 0.1.0.27. A direct Windows HID read returned `90-00-63` (99%, not charging), and the Free Magic window showed 99%. The original Bluetooth instance reported OK, and FreeMagicFilter 0.1.0.13 was active in its stack. This completes the below-100% comparison from checkpoint 145. Evidence is in `build/release-0127/hardware-battery.txt`.
+
+### 147. Driverless app and mode controls build
+
+The 0.1.0.28 candidate detects keyboards through Windows Raw Input and reads their HID battery collection independently of the filter. Standard key remapping in the current Windows session is opt-in. The app preserves the profile and offers a mode switch in Settings. Debug passed all six CTest checks, including the English and Russian layout audit. USB and Bluetooth QEMU overlays were created with virtual devices.
+
+> Resume Free Magic from checkpoint 147. Package and sign the installer, verify mode switching and rollback on the virtual USB and Bluetooth A1843, and preserve the host Bluetooth pairing.
+
+### 148. Signed bundle and updater checks
+
+The 0.1.0.28 installer uses the existing 0.1.0.13 test-signed SYS. The default installation targets the current user. Driver changes and legacy Program Files updates use the elevated path. Debug and Release CTest, the updater cleanup test and the switcher regression suite passed. The verifier accepted the signed installer through the publisher pin on Windows without the project root certificate and rejected a modified resource, a wrong version and a wrong publisher.
+
+> Resume Free Magic from checkpoint 148. Check a fresh installation and the switch in each QEMU guest. Verify ordinary input and battery readings without the filter, driver control and profile preservation with the filter, then return to native input.
+
+### 149. PowerShell packaging and boot-state regression
+
+The Bluetooth guest exposed a parser error in the bundled setup script under Windows PowerShell 5.1. The script now includes a UTF-8 BOM, and the same PowerShell version parses the source successfully. The boot transition now opens its existing registry key without replacing it. The regression test checks that pending state survives a retry during the same boot, the original BCD setting is restored after reboot, and the restore action waits until the filter is removed.
+
+> Resume Free Magic from checkpoint 149. Repeat both mode transitions with the rebuilt signed package. Read the installer log if a guest rejects a switch, and keep the physical Bluetooth pairing intact.
+
+### 150. Driverless installation with USB battery and Secure Boot
+
+The QEMU USB guest installed 0.1.0.28 from a standard user session with Test Mode off, no driver service and no trusted project root. Setup returned 0 and kept the profile, including Left Option → Ctrl. The app detected the virtual USB A1843 and showed its 61% charging report. A separate VirtualBox clone booted with Secure Boot on and Test Mode off and ran the driverless app from a per-user installation. Memory Integrity was off in that initial Secure Boot run.
+
+> Resume Free Magic from checkpoint 150. Verify keyboard input, toggle the filter in both QEMU guests, check Secure Boot refusal, and verify whether Memory Integrity can run in the isolated Secure Boot guest.
+
+### 151. Session remapping and Secure Boot refusal
+
+With the filter absent, Left Option + A from the virtual USB A1843 selected the text in the Windows Run field. The next standalone A replaced the selection with `a`. Raw Input reported Ctrl down on both edges of the chord's A and up on both edges of the standalone A. The second virtual keyboard also selected the text with Alt + A when session remapping was enabled. Screenshots and the serial trace are in `build/vm/modes-usb`.
+
+The VirtualBox guest reported Secure Boot on and Test Mode off. The signed driver switch returned 1260 and the app remained in its driverless mode. The console result is in `build/vm/modes-secure/blocked-verdict.png`.
+
+> Resume Free Magic from checkpoint 151. Complete the Test Mode reboot and driver activation in the QEMU guests. Verify the control interface, return to standard input, and keep both profiles and the host Bluetooth pairing.
+
+### 152. Bluetooth activation and QEMU firmware preflight
+
+The Bluetooth guest installed the app for the current user, displayed 82% through Windows HID and typed `a` with the filter absent. Canceling UAC left the base mode working. Accepting UAC on the next attempt loaded FreeMagicFilter and the app reported an active control interface, the same transport and 82%. The copied virtual pairing keys matched their baseline.
+
+On the USB guest, `Confirm-SecureBootUEFI` could not read the optional Secure Boot UEFI variable. The installer now checks the Windows Secure Boot flag and handles an unavailable firmware variable before letting BCDEdit enforce boot policy. The tests cover Secure Boot on, off and an undefined variable. The Secure Boot VirtualBox guest became unresponsive after attempting to start Memory Integrity, so that configuration remains unverified.
+
+> Resume Free Magic from checkpoint 152. Test modifier input with the active Bluetooth filter, remove the filter, and repeat the USB Test Mode transition with the updated preflight. Preserve the host pairing.
+
+### 153. Bluetooth modifier input and signed test bundle
+
+With the Bluetooth filter active and session remapping disabled, Left Option + A selected the text in the Windows Run field. A separate A typed `a` after the modifier was released. The Bluetooth guest requested a restart when removing the filter. The USB guest requested a restart after enabling Test Mode. QEMU recorded the Bluetooth guest reset. It is still necessary to verify the resulting mode and input after each restart.
+
+The final signed 0.1.0.28 installer passed the updater's publisher pin and version checks. The verifier rejected a changed PE resource, the wrong version and the wrong publisher. Debug and Release CTest passed six checks each, and the updater cleanup test passed. The ZIP extracted into a directory with spaces, with an identical installer hash inside.
+
+> Resume Free Magic from checkpoint 153. Finish the pending Bluetooth removal and USB activation after sign-in. Verify input, the profile and battery, then remove the USB filter and restore the original boot settings.
+
+### 154. Bluetooth round trip and profile retention
+
+The QEMU Bluetooth guest completed the removal after signing back in. The service query returned 1060, the saved Left Option → Ctrl assignment remained present, and the original virtual link keys still matched the baseline. The final signed package reinstalled for the current user with exit code 0. Free Magic then showed **Without driver** and 82% while the virtual A1843 typed `a` into the Windows Run field. The serial evidence and screenshot are in `build/vm/modes-bt/serial.log` and `build/vm/modes-bt/bt-base-return-input.png`.
+
+The run also surfaced a duplicate mode dialog when the scheduled continuation and a manual continuation arrived at the same time. The rebuilt app guards the dialog and launch until the first request returns. The new signed installer passed verification, and the modified copy was rejected. The USB guest began applying Windows updates during the Test Mode restart.
+
+> Resume Free Magic from checkpoint 154. After Windows finishes updating in the USB guest, complete activation, test the USB keyboard with the filter, remove the filter and restore the original Test Mode setting.
+
+### 155. Operating mode documentation in both languages
+
+The English and Russian guides now list what each mode supports and show the mode dialog. The Windows 11 guest restarted Free Magic in Russian and displayed both choices on the final 0.1.0.28 build. The guides describe the scope of session remapping, the elevation and reboot steps, and the commands that require the A1843 filter.
+
+> Resume Free Magic from checkpoint 155. Finish the USB filter round trip. If the USB guest is still applying Windows updates, use the USB fixture in the isolated guest where Test Mode is already active. Keep the saved Bluetooth link keys.
+
+### 156. USB filter activation and actual input
+
+The alternate QEMU guest used the final signed 0.1.0.28 installer with Test Mode already enabled. The virtual Bluetooth connection was dropped for this run with its pairing keys retained. PnPUtil installed the live filter on the virtual USB A1843. Free Magic confirmed control exchange and displayed the USB charging report at 61%. Left Option + A selected the Run field text with session remapping off. A subsequent standalone A replaced the selection with `a`. Evidence is in `build/vm/modes-bt/serial.log`, `usb-driver-selected.png` and `usb-driver-plain.png`.
+
+> Resume Free Magic from checkpoint 156. Finish USB filter removal, verify native input and the saved profile, and check the original USB guest once Windows Update releases its restart.
+
+### 157. USB return to Windows HID and QEMU recovery
+
+The alternate QEMU guest restarted during the USB filter removal. After **Continue switching**, the service query returned 1060. The virtual USB keyboard typed `a` with the filter absent and reported 61% while charging. The profile bytes matched the capture taken after the deliberate Left Option → Ctrl edit, before the USB round trip. The older harness comparison used the profile saved before that edit and correctly rejected that earlier baseline. See `build/vm/modes-bt/serial.log` and `usb-base-return-input.png`.
+
+The standalone control check also returned 1 and Windows could no longer find the owned test certificate in either machine store. After unplugging the virtual USB fixture, the original virtual Bluetooth pair reconnected and typed `a` with the native stack and an 82% report. The host still reported the same two A1843 Bluetooth nodes.
+
+The original USB guest exited while Windows was applying updates with the QEMU TCG assertion `gen_pinsr: (vec_len == 16)`. A read-only QCOW check found zero errors. The same isolated overlay was restarted with the Westmere-v2 CPU model and its own trace files. That run covers the outstanding Windows boot settings check.
+
+> Resume Free Magic from checkpoint 157. Let the recovered USB guest finish servicing. Inspect the pending Test Mode operation and verify restoration of its original BCD value. Keep the host Bluetooth pairing.
+
+### 158. Windows boot settings restored and two-mode acceptance
+
+The recovered QEMU guest booted with effective Test Mode enabled and the original value recorded as `off`. The final signed 0.1.0.28 installer completed the pending activation, staged the filter with the virtual keyboard disconnected, removed it, and returned 3010 for boot restoration. After the guest reboot, the installer returned 0 for continuation. Windows reported Test Mode off, no pending action, no filter service, and an unchanged profile. The results are in `build/vm/modes-usb/serial-westmere-retry.log` and `qmp-events-westmere-retry.jsonl`.
+
+The two-mode VM acceptance covers input and battery through USB and Bluetooth, advanced modifier press and release, rollback to Windows HID, profile retention, UAC cancellation, and Secure Boot refusal. The host retained the same A1843 Bluetooth nodes. The signed test ZIP is `build/modes/FreeMagic-Modes-0.1.0.28.zip` with SHA-256 `B576A30D3962CEE53B61EA8F90912F4FBC87F6666DB073A3B9F2017C31E29167`. Memory Integrity on a stable guest, physical A1843 acceptance for this build, and the public update channel remain separate checks.
+
+> Resume Free Magic from checkpoint 158. Review the 0.1.0.28 test bundle and verify the driverless mode on a stable guest with Secure Boot and Memory Integrity active. For physical A1843 acceptance, keep the working host pairing and avoid resetting the keyboard.
+
+### 159. Driverless mode with Secure Boot and Memory Integrity
+
+The Windows 11 guest ran in a separate QEMU 11.1.0 overlay with WHPX. Fedora OVMF and QEMU's `uefi-vars-x64` device provided Secure Boot without guest SMM. The earlier VirtualBox configuration could not expose AMD-V through its Windows hypervisor backend. The WSL2 KVM guest reached the desktop with Secure Boot and stalled after enabling memory integrity and restarting.
+
+Before and after the Free Magic test, the WHPX guest returned `Confirm-SecureBootUEFI=True`, `VirtualizationBasedSecurityStatus=2` and `SecurityServicesRunning=1,2` with memory integrity active. The signed 0.1.0.28 installer returned 0 from a non-elevated session. Test Mode was off. The FreeMagicFilter service and test root certificate were absent, and the control probe returned 1.
+
+The virtual USB A1843 typed `a` with Windows HID. The app showed 61% while charging and then 47% after the fixture changed its report. The HID probe also read 47% with charging off. With session remapping enabled, Left Option + A selected the Run field text. The next standalone A replaced the selection with `a`. A repeat installation retained the saved modifier assignment. The host retained both original A1843 Bluetooth nodes with status OK. The physical keyboard and radio were never passed through. Evidence is in `build/vm/hvci-159/whpx-guest.log`, `whpx-chord-release.png`, `whpx-battery.png` and `whpx-profile-reopened.png`.
+
+> Resume Free Magic from checkpoint 159. Repeat the driverless test over virtual Bluetooth in a WHPX guest with Secure Boot and Memory Integrity active. Verify typing, battery updates and reconnection without changing the host A1843 pairing.
+
+### 160. Studio interface in Free Magic 0.1.0.28
+
+The Win32 window now uses the Studio reference for both themes. The top bar shows the detected model, transport, charge and operating mode. The sidebar contains the five existing sections and the Apple, Windows and macOS presets. The A1843 map opens modifier assignments and F-key settings. The Fn layer previews the draft F1–F12 behavior and is available with the driver. Saving and discarding a draft returns keyboard focus to the current section.
+
+In the isolated Windows 11 QEMU guest, both operating modes passed keyboard navigation, preset and assignment editing, save, discard and relaunch checks in the light and dark themes. F1 and F16 opened their settings. The top bar showed 61% and 47% from the virtual USB fixture. With the driver active, Left Option + A selected the Run field text. After release, a standalone A replaced the selection with `a`.
+
+The top-bar mode dialog invoked the existing test-signed installer through UAC. The first reboot during filter removal paused WHPX with an XSAVE error. After a cold start of the same private disk layer, **Continue switching** completed the return to Windows HID. The window showed **Without driver** and the saved **Left Option → Ctrl** before the UI harness ran. The first harness run recreated the settings key and cleared that baseline. The harness now creates the key only when absent. See `build/vm/studio-ui/mode-returned.png` and `qemu-whpx.err`.
+
+Debug and Release passed all six CTest cases each. The updater cleanup, mocked boot-mode and keyboard-switch tests also passed. The localization audit covered English and Russian at 96, 144 and 192 DPI. Guest logs are in `build/vm/studio-ui/driver-final.log` and `standard-final.log`. The screenshots are `build/design-preview/native-light.png` and `native-dark.png`. The QA run used virtual USB with no physical passthrough. Both original A1843 Bluetooth nodes on the host stayed in status OK. The build remains local.
+
+> Resume Free Magic from checkpoint 160. Complete the separate Bluetooth acceptance carried over from checkpoint 159. In an isolated WHPX guest with Secure Boot and Memory Integrity active, use a virtual A1843 to verify driverless input, battery updates and reconnection. Keep the host Bluetooth pairing.
+
+### 161. Driverless Bluetooth with Secure Boot and Memory Integrity
+
+A new QEMU/WHPX overlay based on checkpoint 159 ran the Studio build of Free Magic 0.1.0.28 from a standard Windows 11 session. Before and after the Bluetooth test, Windows reported Secure Boot enabled, VBS running and Memory Integrity active. Test Mode was off. The FreeMagicFilter service and test root certificate were absent, and the control probe returned 1.
+
+Windows paired with the virtual A1843 over Bluetooth Classic HID. A Windows text field received `a` with both key-down and key-up before and after the reconnect. The app read 82% on connection and 67% after a manual refresh. When the fixture disconnected, Windows retained the pair and the app showed Offline. The same keyboard initiated the reconnect and reopened both HID channels using the same link keys. The app automatically read 49% and the separate HID probe confirmed 49%.
+
+The guest used its own virtual radio. The host retained both original A1843 Bluetooth nodes with status OK. Evidence is in `build/vm/hvci-bt-161`. See `qa-summary.txt`, `radio.log`, `bluetooth-refresh.png`, `bluetooth-offline.png`, `bluetooth-reconnected.png` and `input-after.png`.
+
+> Resume Free Magic from checkpoint 161. Build a local test installer with the Studio interface and verify a clean driverless installation in a separate WHPX guest with Secure Boot and Memory Integrity active. Keep the host A1843 pairing.
+
+### 162. Clean driverless installation of the Studio package
+
+The local 0.1.0.28 installer is `build/studio-local-162/FreeMagicSetup.exe`. It includes the Studio executable tested at checkpoint 161 and uses the Free Magic Local Test signer. The installer passed the pinned signer and version check in the guest. Its SHA-256 is `DA877843D50A447CAF8ACE909055AE3935062EFBC925EC7529D07671CD7B6C57`. Release CTest passed all six checks, and updater cleanup passed.
+
+The test ran in a new QEMU/WHPX overlay. The guest removed the earlier per-user copy through its own uninstaller and backed up the retained profile and inactive driver-mode metadata. Before setup, the active profile, program, Start shortcut, startup entry and uninstall entry were absent. The first verification helper needed a VC++ runtime DLL. A statically linked copy of the helper ran on the same guest without installing the runtime.
+
+Interactive setup completed from an unelevated desktop with exit code 0. It installed into the current user's profile, registered the uninstall entry, created the Start shortcut and removed its staging directory. The installed app and companion installer matched the package hashes. Launching the shortcut opened Studio in **Without driver** mode with the default profile. A virtual USB A1843 typed `a` into the Run field. Free Magic and the independent USB probe both read 61% charge.
+
+Windows reported active Secure Boot and Memory Integrity before and after the install. Test Mode stayed off. The FreeMagicFilter service, driver file, Driver Store package and test certificate trust were absent. Both original A1843 Bluetooth nodes on the host retained status OK. See `build/vm/studio-install-162/windows.log`, `install-complete.png`, `studio-installed.png` and `native-usb-input.png`.
+
+> Resume Free Magic from checkpoint 162. Verify the standard per-user uninstall of this Studio installer in the protected WHPX guest. Check that the program, Start shortcut and uninstall entry are removed, the saved profile is retained and Windows still accepts input. Keep the host A1843 pairing.
+
+### 163. Driver-mode preflight and automatic continuation
+
+When the user selects **With driver**, Free Magic checks the conflicting Magic Utilities driver, Secure Boot and effective Windows Test Mode before requesting elevation. It explains the boot change, the restart and the BitLocker recovery key when applicable. When Memory Integrity is active, the dialog indicates that Windows will check driver compatibility. The signed setup rechecks the blocking conditions before changing driver-mode state. After a confirmed restart, a pending activation resumes at sign-in and Windows asks for administrator approval.
+
+In the protected QEMU/WHPX guest, Secure Boot blocked the switch before UAC, with Test Mode off and no pending action. The first permitted guest also stayed in that state after the user declined the warning. During the first activation the certificate provider rejected the import. The installer now uses the same native certificate utility as the keyboard switcher, with a fresh certificate store lookup for ownership checks.
+
+In a new permitted guest, the final signed package enabled Test Mode, requested a restart and opened the second UAC prompt automatically at sign-in. WHPX paused during reset and the test resumed from a cold start of the same private layer. The virtual USB A1843 typed `a` with the filter active and Free Magic showed 61% charge. Windows reported the FreeMagicFilter service running and no pending action. Both host A1843 Bluetooth nodes retained status OK. Debug and Release passed the six CTest checks each. The driver-mode and keyboard-switch tests also passed.
+
+The local package is `build/driver-mode-163/FreeMagicSetup.exe`, SHA-256 `DD1D99B064A4D1AFE866A4C8DFF1466E38FA3AD0E63E00423997F2E1BB4C320C`. See `build/vm/driver-mode-163-p/preflight.png` and `build/vm/driver-mode-163-final` for the confirmation, restart, automatic continuation and installed-driver evidence.
+
+> Resume Free Magic from checkpoint 163. In the isolated WHPX guest, verify the return to **Without driver** and restoration of the previous Windows Test Mode setting. Check that normal input and the saved profile survive. Keep the host A1843 pairing.
+
+### 164. Return to driverless mode and restore the boot setting
+
+The local 0.1.0.28 package from checkpoint 163 passed in a separate QEMU/WHPX overlay. After selecting **Without driver**, restarting Windows and confirming **Continue switching**, the FreeMagicFilter service and Driver Store package were gone. Setup also removed its test certificate from the machine Root and TrustedPublisher stores. Test Mode stayed on until the separate **Restore Windows boot settings** action.
+
+After the second restart and **Continue switching**, Windows reported Test Mode off and the original BCD state with no `testsigning` entry. Free Magic stayed in **Without driver**, with no pending mode change or RunOnce entry. Windows received `a` from the virtual USB A1843 after each restart. The saved profile had the same SHA-256 at all three checkpoints, and the editor still showed **Left Option → Ctrl**.
+
+WHPX paused on both restarts with an XSAVE error. Cold starts of the same private overlay let Windows finish each transition. After the test certificate was removed, Windows UAC showed **Unknown publisher** for the test installer during boot restoration. Free Magic checked the pinned signer before launching it. Both original A1843 Bluetooth nodes on the host retained status OK. The driver-mode script tests also passed.
+
+See `build/vm/driver-mode-164/qa-summary.txt`, `restarts.log`, `mode-restored.png`, `native-after-remove.png` and `native-restored.png`.
+
+> Resume Free Magic from checkpoint 164. In the protected WHPX guest from checkpoint 162, verify that the standard per-user uninstaller removes Studio, its Start shortcut and uninstall entry. Check that the saved profile survives and the virtual A1843 can still type. Keep the host A1843 pairing.
+
+### 165. Uninstall Studio from Windows Settings
+
+The per-user Free Magic 0.1.0.28 installation from checkpoint 162 passed in a private QEMU/WHPX overlay. Before testing, Studio saved **Left Option → Ctrl** and enabled **Start at Windows sign-in**. Uninstalling from **Settings → Apps → Installed apps** closed the running app and removed its files, Start menu shortcut, uninstall entry and startup entry. The installation folder remained empty. Removing the app required neither UAC nor a restart.
+
+The saved profile matched its original SHA-256. After uninstall, the virtual USB A1843 typed `a` into the Windows Run field. Secure Boot and Memory Integrity were active before and after the test. Test Mode stayed off, and the Free Magic filter and test certificate remained absent. The source disk and UEFI variables from checkpoint 162 matched their original hashes. The host retained both original A1843 Bluetooth nodes with status OK.
+
+See `build/vm/studio-uninstall-165/qa-summary.txt`, `uninstall-confirm.png`, `installed-apps-after.png` and `native-after-uninstall.png`.
+
+> Resume Free Magic from checkpoint 165. In the protected WHPX guest, reinstall the local Studio package from checkpoint 162 without a driver. Verify that Studio loads the preserved Left Option → Ctrl profile and that the virtual A1843 applies the assignment. Keep the host A1843 pairing.
+
+### 166. Reinstall Studio and verify the saved modifier
+
+The local 0.1.0.28 installer from checkpoint 162 passed pinned-signature verification and reinstalled Studio for the current user in a separate QEMU/WHPX overlay of checkpoint 165. The Start menu shortcut opened Studio in **Without driver** mode with **Left Option → Ctrl** already selected. The profile's SHA-256 matched checkpoint 165 before setup, after setup and after turning on session remapping.
+
+With **Remap standard keys on all keyboards** off, the virtual USB A1843's `Left Option + A` left the text in the Windows Run field unselected. After enabling the option, the same chord selected the whole field. Releasing Option left the selection in place, and the next standalone `A` replaced it with `a`. The setting applies to all keyboards in the signed-in session.
+
+The guest confirmed Secure Boot and Memory Integrity were active, with Test Mode off and no Free Magic filter or test certificate trust. Both host A1843 Bluetooth nodes retained the same instance hashes and status OK. See `build/vm/studio-reinstall-166/qa-summary.txt`, `studio-reinstalled.png`, `mapping-off.png`, `mapping-selected.png` and `mapping-plain-a.png`.
+
+> Resume Free Magic from checkpoint 166. In an isolated WHPX guest with Secure Boot and Memory Integrity active, verify the driverless Left Option → Ctrl assignment on the virtual Bluetooth A1843 before and after reconnecting. Check the first chord and the following standalone key. Keep the host A1843 pairing.
+
+### 167. Driverless modifier recovery and regression checks
+
+The original 0.1.0.28 build selected text with **Left Option + A** on the paired virtual Bluetooth A1843. Disconnecting while Option was down left Ctrl pressed in Windows. The first plain `A` after reconnection selected the text again. Windows can drop the HID link without delivering key-up to the low-level hook. Free Magic now releases tracked synthetic keys when the detected Magic Keyboard transport changes or disappears. The session remapping hook stays active.
+
+In the protected QEMU/WHPX guest, the corrected build released Ctrl after the Bluetooth disconnect. The first standalone `A` after keyboard-initiated reconnection typed normally. **Left Option + A** selected all the text with Ctrl down on both edges of `A`. Releasing Option and pressing a separate `A` replaced the selection with `a`. The same profile worked on virtual USB after switching from Bluetooth. Disconnecting USB with Option down released Ctrl, and the first Bluetooth `A` typed normally. The profile and virtual pairing hashes matched the baseline. Both host A1843 Bluetooth nodes stayed OK with the same instance hashes.
+
+Studio read 57% after Bluetooth reconnection and 64% after retrying a rejected battery request. The independent HID probe also read 64%. Secure Boot blocked **With driver** before elevation. The guest confirmed active Secure Boot and Memory Integrity, Test Mode off, no filter or test certificate trust, and no pending mode change.
+
+The local corrected installer verified against the pinned certificate and relaunched Studio after per-user installation with sign-in startup enabled. The first setup attempt hit a read-only executable copied from the old test ISO. Clearing the attribute on that exact fixture let setup proceed. The first relaunch probe waited for the whole installer process tree. The repeat waited for the setup process alone and confirmed a new Free Magic PID. The verifier rejected an altered package, the wrong version and the wrong certificate. Both builds passed all six CTest checks in Debug and Release. The boot-mode, switcher and updater cleanup tests passed.
+
+The local package is `build/vm/studio-bt-167/candidate/FreeMagicSetup.exe`, SHA-256 `FC3C96715A5485A5A988594ACCDEAB4EEDAFCE876B9DD34FA37A6BF46B16C7E8`. See `build/vm/studio-bt-167` for `qa-summary.txt`, `original-stuck-ctrl.txt`, `fixed-disconnect-trace.txt`, `fixed-reconnect-trace.txt`, `fixed-usb-to-bt-trace.txt` and `protected-refused.png`. Physical A1843 acceptance, the public update feed and driver qualification with Microsoft signing remain separate.

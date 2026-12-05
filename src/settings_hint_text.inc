@@ -119,6 +119,12 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     case eject_id: return {L"Выберите действие физической клавиши Eject.", L"Choose what the physical Eject key does."};
     case clear_id: return {L"Выберите действие клавиши Clear над цифровым блоком.", L"Choose what the Clear key above the keypad does."};
     case modifier_assignment_id: return {L"Меняет действие выделенной физической клавиши. Нажмите «Сохранить» для применения.", L"Changes what the selected physical key does. Select Save to apply it."};
+    case apple_preset_id: return {L"Использует стандартные назначения клавиш Apple в Windows.", L"Uses the standard Apple key assignments in Windows."};
+    case windows_preset_id: return {L"Меняет роли Option и Command, чтобы Alt был рядом с пробелом.", L"Swaps Option and Command so Alt is next to Space."};
+    case macos_preset_id: return {L"Назначает Ctrl на Command, чтобы сочетания Ctrl нажимались в позиции Command.", L"Maps Command to Ctrl so you can use Ctrl shortcuts from the Command position."};
+    case base_layer_id: return {L"Показывает действия ряда F1–F12 без удержания Fn.", L"Previews what F1–F12 do without holding Fn."};
+    case fn_layer_id: return {L"Показывает действия ряда F1–F12 с удержанием Fn. Для Fn нужен драйвер.",
+        L"Previews what F1–F12 do while holding Fn. Fn requires the driver."};
     case modifier_menu_id: return {L"Открывает готовые пресеты и перестановку ролей модификаторов.", L"Opens presets and swaps for modifier roles."};
     case keymap_id: case profile_keymap_id: case function_keymap_id:
         return {L"Показывает действия клавиш с Fn и без него, включая черновик.", L"Shows actions with and without Fn, including unsaved changes."};
@@ -126,7 +132,8 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     case battery_id: return {L"Настраивает пороги заряда, окна и уведомления Windows.", L"Sets battery thresholds, dialogs and Windows notifications."};
     case suspend_keyboard_id: return {L"Усыпляет A1843 по Bluetooth. Нажатие клавиши возобновляет связь.", L"Puts the A1843 to sleep over Bluetooth. Press a key to wake it."};
     case power_menu_id: return {L"Выберите события Windows, при которых A1843 засыпает по Bluetooth.", L"Choose the Windows events that put the A1843 to sleep over Bluetooth."};
-    case theme_picker_id: return {L"Меняет цветовую схему окна Free Magic.", L"Changes the Free Magic window colors."};
+    case theme_picker_id: case light_theme_id: case dark_theme_id:
+        return {L"Меняет цветовую схему окна Free Magic.", L"Changes the Free Magic window colors."};
     case language_picker_id: return {L"Выберите английский или русский. Смена языка требует перезапуска приложения.", L"Choose English or Russian. The app restarts to change language."};
     case layouts_id: return {L"Проверяет наличие раскладок Apple и открывает страницу установки для Windows.", L"Checks for Apple layouts and opens their Windows installation page."};
     case launch_id: return {L"Позволяет заменить приложения, которые открывают F16–F19.", L"Lets you replace the apps opened by F16–F19."};
@@ -154,6 +161,10 @@ constexpr SettingsHint setting_hint(UINT_PTR id)
     case ini_storage_id: return {L"Хранит профиль и параметры в файле A1843.ini в папке FreeMagic.", L"Stores the profile and preferences in A1843.ini in the FreeMagic folder."};
     case reset_preferences_id: return {L"Удаляет сохранённые назначения, параметры и напоминания о заряде.", L"Clears saved assignments, preferences and battery reminders."};
     case check_update_id: return {L"Ищет новую версию в выбранном канале обновлений.", L"Checks the selected update channel for a newer version."};
+    case driver_mode_id: case header_mode_id: return {L"Переключает штатный режим Windows и расширенный режим с тестовым драйвером.",
+        L"Switches between standard Windows input and the extended mode with a test-signed driver."};
+    case session_mapping_id: return {L"Применяет назначения обычных клавиш ко всем клавиатурам, пока Free Magic работает в сеансе. Для Fn и Eject нужен драйвер.",
+        L"Applies standard key assignments to every keyboard while Free Magic runs in your session. Fn and Eject require the driver."};
     case web_update_id: return {L"Открывает страницу выпусков в браузере.", L"Opens the releases page in your browser."};
     case update_settings_id: return {L"Выберите канал и частоту автоматической проверки.", L"Choose the update channel and how often to check automatically."};
     case open_id: return {L"Возвращает главное окно из области уведомлений.", L"Restores the main window from the notification area."};

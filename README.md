@@ -4,9 +4,11 @@
 
 Free Magic gives the Apple Magic Keyboard with Numeric Keypad (A1843) configurable keys on Windows 11 x64. It works over USB and Bluetooth. The settings app and the KMDF filter share a C++20 key mapper.
 
-## Install a lab build
+## Install Free Magic
 
-The current prerelease uses a test-signed driver. Install it in a separate Windows 11 x64 test system or VM with test signing enabled. Use the installer and public certificate from the ZIP. If Magic Keyboard Utilities is installed on that system, follow the migration steps first. [Download a build](https://github.com/bgunn9in/free-magic/releases) · [Installation and migration guide](docs/release.md)
+Starting with 0.1.0.28, open `FreeMagicSetup.exe` to install Free Magic for your Windows account. The default **Without driver** mode uses standard Windows input, reads the battery on USB and Bluetooth, and can remap standard keys across your session when you enable that option.
+
+Choose **Settings → Operating mode → With driver** for Fn, Eject, A1843-only remapping, and Bluetooth sleep, rename and reset. The optional driver has a test signature and requires Windows Test Mode. If you already use Magic Keyboard Utilities, the migration guide explains how to switch safely. [Releases](https://github.com/bgunn9in/free-magic/releases) · [Installation and migration guide](docs/release.md)
 
 ## Use Free Magic
 

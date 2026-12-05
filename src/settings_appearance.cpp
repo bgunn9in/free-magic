@@ -2,7 +2,9 @@
 #include "profile_keyboard_layout.h"
 
 #include <dwmapi.h>
+#include <algorithm>
 #include <array>
+#include <cwchar>
 #include <initializer_list>
 
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -22,19 +24,27 @@ struct Palette {
     COLORREF link;
     COLORREF focus;
     COLORREF controlEdge;
+    COLORREF chrome;
+    COLORREF sidebar;
+    COLORREF well;
+    COLORREF stage;
+    COLORREF stageEdge;
+    COLORREF action;
+    COLORREF good;
 };
 
-constexpr Palette lightPalette{RGB(233, 241, 245), RGB(252, 254, 255), RGB(19, 40, 50),
-    RGB(71, 94, 105), RGB(192, 212, 222), RGB(213, 239, 231), RGB(240, 246, 249),
-    RGB(70, 120, 112), RGB(0, 94, 80), RGB(22, 93, 146), RGB(112, 132, 144)};
-// WINTERMUTE's Zebar palette. Use the raised panel for keys and the mint accent for active controls.
-constexpr Palette darkPalette{RGB(7, 13, 19), RGB(14, 25, 34), RGB(230, 241, 245),
-    RGB(165, 186, 197), RGB(45, 70, 83), RGB(20, 49, 49), RGB(20, 38, 49),
-    RGB(49, 105, 91), RGB(102, 219, 178), RGB(103, 183, 255), RGB(45, 70, 83)};
-constexpr auto white = RGB(255, 255, 255);
-constexpr auto accent = RGB(0, 105, 95);
-constexpr auto activeDark = RGB(102, 219, 178);
-constexpr auto accentPressed = RGB(0, 86, 78);
+constexpr COLORREF rgb(unsigned hex) { return RGB(hex >> 16, hex >> 8, hex); }
+constexpr Palette lightPalette{rgb(0xF5F1EB), rgb(0xFFFAF3), rgb(0x2D231A), rgb(0x675649), rgb(0xCBB8A4),
+    rgb(0xF8E6D0), rgb(0xF7F1E9), rgb(0xA96936), rgb(0x8A481C), rgb(0x944922), rgb(0xA48A72),
+    rgb(0xFDF8F1), rgb(0xEFE8DE), rgb(0xF0E8DF), rgb(0x352C25), rgb(0x8B6A51), rgb(0xF2C389), rgb(0x316147)};
+constexpr Palette darkPalette{rgb(0x211F1D), rgb(0x29231D), rgb(0xF7F0E5), rgb(0xBFB5A7), rgb(0x51443A),
+    rgb(0x523C28), rgb(0x25201B), rgb(0xB97E49), rgb(0xF0BB73), rgb(0xF9CC94), rgb(0x79614D),
+    rgb(0x2C2721), rgb(0x25211D), rgb(0x1C1916), rgb(0x302722), rgb(0x614A39), rgb(0xF0BB73), rgb(0x9BC5A4)};
+constexpr auto keyFace = rgb(0xF1E5D4);
+constexpr auto keyShadow = rgb(0x9F876E);
+constexpr auto keyInk = rgb(0x30241A);
+constexpr auto keyAccent = rgb(0x9F632F);
+constexpr auto keySelected = rgb(0xF1C18A);
 
 void rounded(HDC dc, const RECT& rect, COLORREF fill, COLORREF outline, int diameter)
 {
@@ -60,7 +70,7 @@ SettingsAppearance::~SettingsAppearance()
     for (const auto font : {body, title, heading, keyLegend, keyRole}) {
         if (font) DeleteObject(font);
     }
-    for (const auto brush : {canvas, card}) {
+    for (const auto brush : {canvas, card, chrome, sidebar, stage, tile}) {
         if (brush) DeleteObject(brush);
     }
 }
@@ -74,8 +84,8 @@ bool SettingsAppearance::set_dpi(HWND window, UINT layoutDpi)
 {
     if (body && dpi == layoutDpi) return true;
     const auto px = [layoutDpi](int value) { return MulDiv(value, static_cast<int>(layoutDpi), 96); };
-    const std::array fonts{make_font(px(15), FW_NORMAL), make_font(px(30), FW_SEMIBOLD),
-        make_font(px(19), FW_SEMIBOLD), make_font(px(13), FW_NORMAL), make_font(px(15), FW_SEMIBOLD)};
+    const std::array fonts{make_font(px(15), FW_NORMAL), make_font(px(29), FW_SEMIBOLD),
+        make_font(px(19), FW_SEMIBOLD), make_font(px(12), FW_NORMAL), make_font(px(14), FW_SEMIBOLD)};
     for (const auto font : fonts) {
         if (font) continue;
         for (const auto created : fonts) if (created) DeleteObject(created);
@@ -114,13 +124,11 @@ void SettingsAppearance::apply_theme(HWND window, SettingsTheme theme)
     }
     darkTheme = theme == SettingsTheme::dark || (theme == SettingsTheme::system && !light);
     const auto& colors = darkTheme ? darkPalette : lightPalette;
-    for (auto* brush : {&canvas, &card}) {
-        if (*brush) DeleteObject(*brush);
-        *brush = nullptr;
-    }
-    if (!highContrast) {
-        canvas = CreateSolidBrush(colors.background);
-        card = CreateSolidBrush(colors.surface);
+    const std::array brushes{&canvas, &card, &chrome, &sidebar, &stage, &tile};
+    const std::array fills{colors.background, colors.surface, colors.chrome, colors.sidebar, colors.stage, colors.selection};
+    for (std::size_t i = 0; i < brushes.size(); ++i) {
+        if (*brushes[i]) DeleteObject(*brushes[i]);
+        *brushes[i] = highContrast ? nullptr : CreateSolidBrush(fills[i]);
     }
     const COLORREF caption = highContrast ? DWMWA_COLOR_DEFAULT : colors.background;
     const COLORREF ink = highContrast ? DWMWA_COLOR_DEFAULT : colors.ink;
@@ -139,35 +147,73 @@ HBRUSH SettingsAppearance::label_brush(HDC dc, SettingsLabel role) const
         return GetSysColorBrush(COLOR_BTNFACE);
     }
     const bool onCanvas = role == SettingsLabel::canvas || role == SettingsLabel::muted;
-    const bool subdued = role == SettingsLabel::muted || role == SettingsLabel::muted_card || role == SettingsLabel::device;
+    const bool subdued = role == SettingsLabel::muted || role == SettingsLabel::muted_card ||
+        role == SettingsLabel::device || role == SettingsLabel::muted_chrome || role == SettingsLabel::muted_sidebar;
     const auto& colors = darkTheme ? darkPalette : lightPalette;
     const auto text = role == SettingsLabel::notice ? colors.link : subdued ? colors.muted : colors.ink;
-    SetTextColor(dc, text);
+    SetTextColor(dc, role == SettingsLabel::stage ? rgb(0xF1E5D4) : text);
+    if (role == SettingsLabel::chrome || role == SettingsLabel::muted_chrome) {
+        SetBkColor(dc, colors.chrome);
+        return chrome;
+    }
+    if (role == SettingsLabel::muted_sidebar) {
+        SetBkColor(dc, colors.sidebar);
+        return sidebar;
+    }
+    if (role == SettingsLabel::stage) {
+        SetBkColor(dc, colors.stage);
+        return stage;
+    }
+    if (role == SettingsLabel::key_tile) {
+        SetBkColor(dc, colors.selection);
+        return tile;
+    }
     SetBkColor(dc, onCanvas ? colors.background : colors.surface);
     return onCanvas ? canvas : card;
 }
 
-void SettingsAppearance::paint(HWND window, HDC target) const
+void SettingsAppearance::paint(HWND window, HDC dc, SettingsPage page, bool dirty) const
 {
-    PAINTSTRUCT draw{};
-    const HDC dc = target ? target : BeginPaint(window, &draw);
     RECT client{};
     GetClientRect(window, &client);
     FillRect(dc, &client, canvas ? canvas : GetSysColorBrush(COLOR_BTNFACE));
     if (!highContrast) {
         const auto& colors = darkTheme ? darkPalette : lightPalette;
-        const RECT content{scale(176), scale(67), client.right, scale(607)};
-        FillRect(dc, &content, card);
+        const auto bounds = [this](int x, int y, int right, int bottom) {
+            return RECT{scale(x), scale(y), scale(right), scale(bottom)};
+        };
+        const auto top = bounds(0, 0, width, 71);
+        const auto left = bounds(0, 71, 180, 607);
+        FillRect(dc, &top, chrome);
+        FillRect(dc, &left, sidebar);
         SetDCBrushColor(dc, colors.border);
         const auto divider = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-        for (const RECT line : {RECT{0, scale(66), client.right, scale(67)},
-            RECT{0, scale(607), client.right, scale(608)}, RECT{scale(175), scale(67), scale(176), scale(607)}}) {
+        for (const auto line : {bounds(0, 70, width, 71), bounds(0, 607, width, 608),
+            bounds(179, 71, 180, 607), bounds(14, 317, 166, 318)}) {
             FillRect(dc, &line, divider);
         }
+        const auto panel = [&](int x, int y, int right, int bottom) {
+            rounded(dc, bounds(x, y, right, bottom), colors.surface, colors.border, scale(19));
+        };
+        switch (page) {
+        case SettingsPage::overview: panel(198, 150, 1008, 262); panel(198, 275, 1008, 537); break;
+        case SettingsPage::keys:
+            rounded(dc, bounds(198, 148, 1010, 435), colors.stage, colors.stageEdge, scale(18));
+            panel(198, 446, 1010, 534);
+            rounded(dc, bounds(214, 462, 269, 518), colors.selection, colors.border, scale(12));
+            break;
+        case SettingsPage::functions: panel(198, 141, 611, 369); panel(198, 378, 611, 598); panel(622, 141, 1008, 598); break;
+        case SettingsPage::power: panel(198, 145, 1008, 337); panel(198, 354, 1008, 463); break;
+        case SettingsPage::preferences: panel(198, 145, 1008, 370); panel(198, 386, 1008, 517); break;
+        case SettingsPage::shared: break;
+        }
+        const auto dot = dirty ? colors.link : colors.good;
+        rounded(dc, bounds(19, 627, 27, 635), dot, dot, scale(8));
+        rounded(dc, bounds(17, 15, 59, 57), colors.selection, colors.border, scale(10));
     }
-    DrawIconEx(dc, scale(21), scale(19), reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON)),
+    DrawIconEx(dc, scale(24), scale(22), reinterpret_cast<HICON>(GetClassLongPtrW(window, GCLP_HICON)),
                scale(28), scale(28), 0, nullptr, DI_NORMAL);
-    if (!target) EndPaint(window, &draw);
+    if (page == SettingsPage::keys) paint_profile_keyboard(dc);
 }
 
 void SettingsAppearance::paint_profile_keyboard(HDC dc) const
@@ -179,15 +225,19 @@ void SettingsAppearance::paint_profile_keyboard(HDC dc) const
     };
     const auto& colors = darkTheme ? darkPalette : lightPalette;
     const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : colors.border;
-    const auto fill = highContrast ? GetSysColor(COLOR_BTNFACE) : colors.background;
+    const auto fill = highContrast ? GetSysColor(COLOR_BTNFACE) : colors.well;
     rounded(dc, rect(profileKeyboardPlate), fill, edge, scale(12));
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, highContrast ? GetSysColor(COLOR_BTNTEXT) : colors.muted);
+    SetTextColor(dc, highContrast ? GetSysColor(COLOR_BTNTEXT) : keyInk);
     if (keyLegend) SelectObject(dc, keyLegend);
     visit_profile_keys([&](const ProfileKey& key, ProfileKeyPosition position) {
         if (key.kind != ProfileKeyKind::fixed) return;
         auto keyRect = rect(position);
-        rounded(dc, keyRect, highContrast ? fill : colors.surface, edge, scale(6));
+        if (!highContrast) {
+            rounded(dc, keyRect, keyShadow, keyShadow, scale(7));
+            keyRect.bottom -= scale(3);
+        }
+        rounded(dc, keyRect, highContrast ? fill : keyFace, highContrast ? edge : keyShadow, scale(7));
         DrawTextW(dc, key.legend, -1, &keyRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     });
     RestoreDC(dc, previous);
@@ -258,19 +308,21 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     const bool pressed = (draw.uItemState & CDIS_SELECTED) != 0;
     const bool hot = (draw.uItemState & CDIS_HOT) != 0;
     const bool systemHighlighted = selected || custom || hot || pressed;
+    const bool enabled = IsWindowEnabled(draw.hdr.hwndFrom) != FALSE;
     const bool focused = (draw.uItemState & CDIS_FOCUS) &&
         !(SendMessageW(draw.hdr.hwndFrom, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
-    const auto& colors = darkTheme ? darkPalette : lightPalette;
     auto face = draw.rc;
     face.bottom -= scale(3);
     if (!highContrast) {
-        rounded(dc, draw.rc, colors.border, colors.border, scale(13));
-        if (pressed) OffsetRect(&face, 0, scale(2));
+        SetDCBrushColor(dc, darkTheme ? darkPalette.well : lightPalette.well);
+        FillRect(dc, &draw.rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        rounded(dc, draw.rc, keyShadow, keyShadow, scale(8));
+        if (pressed && enabled) OffsetRect(&face, 0, scale(2));
     }
     const auto fill = highContrast ? GetSysColor(systemHighlighted ? COLOR_HIGHLIGHT : COLOR_BTNFACE) :
-        systemHighlighted ? colors.selection : colors.keyBackground;
-    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) : focused ? colors.focus :
-        selected || pressed ? colors.link : custom || hot ? colors.keyEdge : colors.controlEdge;
+        !enabled ? rgb(0xCCBAA7) : selected || pressed ? keySelected : custom || hot ? rgb(0xF9DAB5) : keyFace;
+    const auto edge = highContrast ? GetSysColor(COLOR_BTNTEXT) :
+        focused ? keyInk : enabled ? keyAccent : keyShadow;
     rounded(dc, face, fill, edge, scale(8));
 
     auto legend = face;
@@ -286,11 +338,12 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     const UINT format = DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
     const auto systemText = GetSysColor(systemHighlighted ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT);
     if (keyLegend) SelectObject(dc, keyLegend);
-    SetTextColor(dc, highContrast ? systemText : role ? colors.muted : colors.ink);
+    SetTextColor(dc, highContrast ? GetSysColor(enabled ? systemHighlighted ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT : COLOR_GRAYTEXT) :
+        role || !enabled ? rgb(0x6A4D38) : keyInk);
     DrawTextW(dc, key, -1, &legend, format);
     if (role) {
         if (keyRole) SelectObject(dc, keyRole);
-        SetTextColor(dc, highContrast ? systemText : (custom || selected) ? colors.link : colors.ink);
+        SetTextColor(dc, highContrast ? enabled ? systemText : GetSysColor(COLOR_GRAYTEXT) : keyInk);
         DrawTextW(dc, role, -1, &assigned, format);
     }
     if (focused) {
@@ -301,7 +354,7 @@ LRESULT SettingsAppearance::draw_modifier(const NMCUSTOMDRAW& draw, const wchar_
     return CDRF_SKIPDEFAULT;
 }
 
-LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton kind, unsigned percent) const
+LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton kind, const wchar_t* icon, unsigned percent) const
 {
     if (highContrast || draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
     const HWND button = draw.hdr.hwndFrom;
@@ -326,10 +379,10 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
         const long top = (rect.top + rect.bottom - scale(17)) / 2;
         const RECT check{rect.left + scale(2), top, rect.left + scale(19), top + scale(17)};
         const bool checked = SendMessageW(button, BM_GETCHECK, 0, 0) == BST_CHECKED;
-        rounded(dc, check, checked ? accent : hot ? colors.selection : colors.surface,
+        rounded(dc, check, checked ? colors.action : hot ? colors.selection : colors.surface,
                 focused ? colors.focus : checked ? colors.link : colors.muted, scale(6));
         if (checked) {
-            const auto pen = CreatePen(PS_SOLID, scale(2), white);
+            const auto pen = CreatePen(PS_SOLID, scale(2), keyInk);
             if (pen) {
                 const auto old = SelectObject(dc, pen);
                 const POINT mark[] = {{check.left + scale(4), top + scale(8)},
@@ -340,38 +393,51 @@ LRESULT SettingsAppearance::draw_button(const NMCUSTOMDRAW& draw, SettingsButton
             }
         }
         text.left += scale(29);
-        SetTextColor(dc, colors.ink);
+        SetTextColor(dc, enabled ? colors.ink : colors.muted);
     } else if (kind == SettingsButton::battery) {
-        FillRect(dc, &rect, card);
-        rounded(dc, rect, colors.selection, focused ? colors.focus : pressed || hot ? colors.link : colors.selection, scale(16));
-        text.left += scale(16);
-        text.right -= scale(16);
-        text.bottom -= scale(12);
+        FillRect(dc, &rect, chrome);
+        rounded(dc, rect, colors.well, focused ? colors.focus : pressed || hot ? colors.link : colors.border, scale(11));
+        text.left += scale(61);
+        text.bottom -= scale(1);
         if (heading) SelectObject(dc, heading);
-        SetTextColor(dc, enabled ? colors.link : colors.muted);
-        RECT meter{text.left, rect.bottom - scale(20), text.right, rect.bottom - scale(14)};
-        rounded(dc, meter, colors.border, colors.border, scale(6));
-        if (percent > 0 && percent <= 100) {
-            meter.right = meter.left + MulDiv(meter.right - meter.left, static_cast<int>(percent), 100);
-            rounded(dc, meter, colors.link, colors.link, scale(6));
+        SetTextColor(dc, enabled ? colors.ink : colors.muted);
+        if (percent <= 100) swprintf_s(label, L"%u%%", percent);
+        else lstrcpyW(label, L"—");
+        const long y = (rect.top + rect.bottom) / 2;
+        for (unsigned i = 0; i < 5; ++i) {
+            const long x = rect.left + scale(10 + 9 * i);
+            const RECT cell{x, y - scale(7), x + scale(7), y + scale(7)};
+            rounded(dc, cell, colors.well, colors.controlEdge, scale(3));
+            if (percent > i * 20 && percent <= 100) {
+                RECT part = cell;
+                part.right = part.left + MulDiv(cell.right - cell.left, (std::min)(20U, percent - i * 20), 20);
+                if (part.right > part.left) rounded(dc, part, colors.good, colors.good, scale(3));
+            }
         }
     } else if (kind == SettingsButton::navigation || kind == SettingsButton::selected_navigation) {
         const bool selected = kind == SettingsButton::selected_navigation;
-        FillRect(dc, &rect, canvas);
-        if (selected || hot || pressed || focused) rounded(dc, rect, colors.selection, focused ? colors.focus : colors.selection, scale(10));
-        if (selected) {
-            const RECT marker{rect.left + scale(5), rect.top + scale(10), rect.left + scale(8), rect.bottom - scale(10)};
-            rounded(dc, marker, colors.link, colors.link, scale(3));
+        FillRect(dc, &rect, sidebar);
+        if (selected || hot || pressed || focused) rounded(dc, rect, colors.selection, focused ? colors.focus : colors.border, scale(11));
+        if (icon) {
+            const long y = (rect.top + rect.bottom - scale(25)) / 2;
+            RECT iconArea{rect.left + scale(7), y, rect.left + scale(34), y + scale(25)};
+            rounded(dc, iconArea, selected ? colors.selection : colors.well, colors.border, scale(8));
+            SetTextColor(dc, enabled ? colors.link : colors.muted);
+            DrawTextW(dc, icon, -1, &iconArea, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
-        text.left += scale(14);
+        text.left += scale(43);
         SetTextColor(dc, selected ? colors.link : enabled ? colors.ink : colors.muted);
     } else {
-        const bool primary = kind == SettingsButton::primary && enabled;
-        FillRect(dc, &rect, kind == SettingsButton::card_action ? card : canvas);
-        const auto fill = primary ? darkTheme ? activeDark : (pressed || hot ? accentPressed : accent)
-            : pressed || hot ? colors.selection : colors.surface;
-        rounded(dc, rect, fill, focused ? colors.focus : primary ? fill : colors.controlEdge, scale(8));
-        SetTextColor(dc, primary ? (darkTheme ? darkPalette.background : white) : enabled ? colors.ink : colors.muted);
+        const bool primary = (kind == SettingsButton::primary || kind == SettingsButton::footer_primary) && enabled;
+        const bool selected = kind == SettingsButton::selected_segment || kind == SettingsButton::selected_toolbar;
+        const bool inHeader = kind == SettingsButton::toolbar || kind == SettingsButton::selected_toolbar;
+        const bool onCanvas = kind == SettingsButton::segment || kind == SettingsButton::selected_segment ||
+            kind == SettingsButton::footer_primary || kind == SettingsButton::footer_secondary;
+        FillRect(dc, &rect, inHeader ? chrome : onCanvas ? canvas : card);
+        const auto fill = primary ? colors.action : selected || pressed || hot ? colors.selection :
+            inHeader ? colors.well : colors.keyBackground;
+        rounded(dc, rect, fill, focused ? colors.focus : selected ? colors.keyEdge : colors.controlEdge, scale(10));
+        SetTextColor(dc, primary ? keyInk : selected ? colors.link : enabled ? colors.ink : colors.muted);
     }
     const UINT alignment = kind == SettingsButton::toggle || kind == SettingsButton::battery ||
         kind == SettingsButton::navigation || kind == SettingsButton::selected_navigation ? DT_LEFT : DT_CENTER;

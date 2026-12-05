@@ -6,7 +6,8 @@
 #include <sddl.h>
 #include <shldisp.h>
 #include <shlobj.h>
-#include <winternl.h>
+#include <shellapi.h>
+#undef ShellExecute
 #include <wrl/client.h>
 
 #include <atomic>
@@ -19,12 +20,59 @@
 #include <vector>
 
 #include "../../src/command_line.h"
+#include "../../src/driver_signing.h"
 #include "../../src/startup_registration.h"
+#include "../../src/update_install.h"
 
 namespace fs = std::filesystem;
 
 enum class InstallStage { preparing, installing, cleaning };
 enum class RelaunchState { disabled, unavailable, ready };
+enum class SetupMode { user, machine_app, lab, enable, disable, restore_boot };
+
+struct SetupRequest {
+    SetupMode mode;
+    fs::path launcher;
+};
+
+static bool driver_present()
+{
+    DWORD enabled = 0, enabledSize = sizeof(enabled);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\FreeMagic\\DriverMode", L"Enabled",
+        RRF_RT_REG_DWORD, nullptr, &enabled, &enabledSize) == ERROR_SUCCESS && enabled) return true;
+    DWORD start = 0, size = sizeof(start);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\FreeMagicFilter",
+        L"Start", RRF_RT_REG_DWORD, nullptr, &start, &size) == ERROR_SUCCESS;
+}
+
+static bool elevated()
+{
+    SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
+    PSID administrators = nullptr;
+    BOOL member = FALSE;
+    if (AllocateAndInitializeSid(&authority, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS,
+        0, 0, 0, 0, 0, 0, &administrators)) {
+        CheckTokenMembership(nullptr, administrators, &member);
+        FreeSid(administrators);
+    }
+    return member != FALSE;
+}
+
+static DWORD run_elevated(const fs::path& path, const wchar_t* arguments)
+{
+    SHELLEXECUTEINFOW launch{sizeof(launch)};
+    launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    launch.lpVerb = L"runas";
+    launch.lpFile = path.c_str();
+    launch.lpParameters = arguments;
+    launch.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&launch)) return GetLastError();
+    if (!launch.hProcess) return ERROR_GEN_FAILURE;
+    const std::unique_ptr<void, decltype(&CloseHandle)> process(launch.hProcess, CloseHandle);
+    DWORD result = ERROR_GEN_FAILURE;
+    if (WaitForSingleObject(process.get(), INFINITE) == WAIT_OBJECT_0) GetExitCodeProcess(process.get(), &result);
+    return result;
+}
 
 struct RelaunchPlan {
     RelaunchState state = RelaunchState::disabled;
@@ -116,18 +164,6 @@ static bool launch_in_desktop(const fs::path& app, DWORD desktopProcess)
     return launched;
 }
 
-static bool test_signing_active()
-{
-    const auto ntdll = GetModuleHandleW(L"ntdll.dll");
-    if (!ntdll) return false;
-    const auto query = reinterpret_cast<decltype(&NtQuerySystemInformation)>(
-        GetProcAddress(ntdll, "NtQuerySystemInformation"));
-    SYSTEM_CODEINTEGRITY_INFORMATION integrity{sizeof(integrity), 0};
-    return query && query(SystemCodeIntegrityInformation, &integrity, sizeof(integrity), nullptr) >= 0 &&
-        (integrity.CodeIntegrityOptions & CODEINTEGRITY_OPTION_TESTSIGN) &&
-        !(integrity.CodeIntegrityOptions & CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED);
-}
-
 static bool extract(WORD id, const fs::path& path)
 {
     const HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));
@@ -144,14 +180,17 @@ static bool extract(WORD id, const fs::path& path)
     return ok;
 }
 
-static DWORD install(const fs::path& stage, const fs::path& logPath, std::atomic<InstallStage>* progress)
+static DWORD install(const fs::path& stage, const fs::path& logPath, const SetupRequest& request,
+    std::atomic<InstallStage>* progress)
 {
     const wchar_t* files[] = {
         L"FreeMagic.exe", L"Setup.ps1", L"Version.txt", L"Driver\\FreeMagicFilter.inf",
-        L"Driver\\FreeMagicFilter.cat", L"Driver\\FreeMagicFilter.sys", L"Driver\\FreeMagic-Test.cer",
+        L"Driver\\FreeMagicFilter.cat", L"Driver\\FreeMagicFilter.sys", L"Driver\\FreeMagic-Test.cer", L"DriverMode.ps1",
     };
-    if (!CreateDirectoryW((stage / L"Driver").c_str(), nullptr)) return 1;
-    for (WORD i = 0; i < ARRAYSIZE(files); ++i) {
+    const bool includeDriver = request.mode != SetupMode::user && request.mode != SetupMode::machine_app;
+    if (includeDriver && !CreateDirectoryW((stage / L"Driver").c_str(), nullptr)) return 1;
+    const WORD count = includeDriver ? static_cast<WORD>(ARRAYSIZE(files)) : 3;
+    for (WORD i = 0; i < count; ++i) {
         if (!extract(101 + i, stage / files[i])) return 2;
     }
 
@@ -161,7 +200,16 @@ static DWORD install(const fs::path& stage, const fs::path& logPath, std::atomic
     const auto powershell = fs::path(system) / L"WindowsPowerShell\\v1.0\\powershell.exe";
     auto command = L"\"" + powershell.native() +
         L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" +
-        (stage / L"Setup.ps1").native() + L"\" -Lab";
+        (stage / L"Setup.ps1").native() + L"\"";
+    switch (request.mode) {
+    case SetupMode::user: command += L" -User"; break;
+    case SetupMode::machine_app: command += L" -NoDriver"; break;
+    case SetupMode::lab: command += L" -Lab"; break;
+    case SetupMode::enable: command += L" -DriverAction Enable"; break;
+    case SetupMode::disable: command += L" -DriverAction Disable"; break;
+    case SetupMode::restore_boot: command += L" -DriverAction RestoreBoot"; break;
+    }
+    command += L" -PackagedInstaller \"" + request.launcher.native() + L"\"";
 
     SECURITY_ATTRIBUTES attributes{sizeof(attributes), nullptr, TRUE};
     const HANDLE log = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &attributes,
@@ -195,10 +243,11 @@ static DWORD install(const fs::path& stage, const fs::path& logPath, std::atomic
     return result;
 }
 
-static DWORD install_bundle(const fs::path& stage, const fs::path& logPath, std::atomic<InstallStage>* progress = nullptr)
+static DWORD install_bundle(const fs::path& stage, const fs::path& logPath, const SetupRequest& request,
+    std::atomic<InstallStage>* progress = nullptr)
 {
     DWORD result = ERROR_GEN_FAILURE;
-    try { result = install(stage, logPath, progress); } catch (...) {}
+    try { result = install(stage, logPath, request, progress); } catch (...) {}
     if (progress) progress->store(InstallStage::cleaning, std::memory_order_relaxed);
     std::error_code error;
     fs::remove_all(stage, error);
@@ -207,6 +256,7 @@ static DWORD install_bundle(const fs::path& stage, const fs::path& logPath, std:
 
 struct InstallProgress {
     bool russian;
+    bool driver = false;
     RelaunchPlan relaunch;
     std::atomic<InstallStage> stage{InstallStage::preparing};
     std::future<DWORD> work;
@@ -220,7 +270,8 @@ struct InstallProgress {
     const wchar_t* instruction(InstallStage step) const {
         switch (step) {
         case InstallStage::installing:
-            return text(L"Установка приложения и драйвера…", L"Installing the app and driver…");
+            return driver ? text(L"Установка приложения и драйвера…", L"Installing the app and driver…") :
+                text(L"Установка приложения…", L"Installing the app…");
         case InstallStage::cleaning:
             return text(L"Завершение установки…", L"Finishing installation…");
         default:
@@ -287,35 +338,67 @@ static HRESULT CALLBACK show_install_progress(HWND window, UINT message, WPARAM,
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
 {
-    const bool quiet = free_magic::trim_command_line(arguments) == L"--quiet";
+    const auto args = free_magic::trim_command_line(arguments);
+    const bool quiet = args == L"--quiet" || args == L"--user-quiet";
     InstallProgress progress{PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN};
     const auto installerTitle = progress.text(L"Установка Free Magic", L"Free Magic setup");
-    if (!test_signing_active()) {
+    wchar_t image[32768]{};
+    const auto imageSize = GetModuleFileNameW(nullptr, image, ARRAYSIZE(image));
+    if (!imageSize || imageSize >= ARRAYSIZE(image)) return ERROR_INVALID_NAME;
+    PWSTR programFiles = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &programFiles))) return 12;
+    const fs::path machineBase(programFiles);
+    CoTaskMemFree(programFiles);
+    const auto installedApp = machineBase / L"Free Magic A1843" / L"FreeMagic.exe";
+    const bool machineInstall = regular_file(installedApp);
+    SetupMode mode = SetupMode::user;
+    if (args == L"--enable-filter") mode = SetupMode::enable;
+    else if (args == L"--disable-filter") mode = SetupMode::disable;
+    else if (args == L"--restore-boot") mode = SetupMode::restore_boot;
+    else if (args == L"--quiet" || (args.empty() && machineInstall && driver_present())) mode = SetupMode::lab;
+    else if (args.empty() && machineInstall) mode = SetupMode::machine_app;
+    else if (!args.empty() && args != L"--user-quiet") return ERROR_INVALID_PARAMETER;
+    const bool driverOperation = mode == SetupMode::enable || mode == SetupMode::disable || mode == SetupMode::restore_boot;
+    const SetupRequest request{mode, image};
+    constexpr wchar_t publisher[] = L"EF241F6BB9CE26BC3E34973ED183D2078C372C30699569085293A06C45C4F5F1";
+    if (mode != SetupMode::user || quiet) {
+        const std::unique_ptr<void, decltype(&CloseHandle)> locked(
+            CreateFileW(image, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr),
+            CloseHandle);
+        if (locked.get() == INVALID_HANDLE_VALUE || !free_magic::verify_update_installer(image, locked.get(), {}, publisher)) {
+            return ERROR_INVALID_IMAGE_HASH;
+        }
+        if (mode != SetupMode::user && !elevated()) return static_cast<int>(run_elevated(request.launcher, arguments));
+    }
+    progress.driver = mode == SetupMode::lab;
+    if (progress.driver && !(free_magic::code_integrity_options() & CODEINTEGRITY_OPTION_TESTSIGN)) {
         if (!quiet) MessageBoxW(nullptr, progress.text(
-            L"Для тестовой сборки нужен тестовый режим Windows с выключенной целостностью памяти.",
-            L"Use this installer in a Windows test system with test signing enabled and memory integrity off."),
+            L"Для загрузки тестового драйвера включите тестовый режим Windows.",
+            L"Enable Windows Test Mode to load the test-signed driver."),
             installerTitle, MB_OK | MB_ICONINFORMATION);
         return 10;
     }
     GUID id{};
     wchar_t suffix[40]{};
     if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, suffix, ARRAYSIZE(suffix))) return 11;
-    PWSTR folder = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &folder))) return 12;
-    const fs::path base(folder);
-    CoTaskMemFree(folder);
+    auto base = machineBase;
+    if (mode == SetupMode::user) {
+        PWSTR folder = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &folder))) return 12;
+        base = folder;
+        CoTaskMemFree(folder);
+    }
     const auto stage = base / (std::wstring(L"Free Magic QA ") + suffix);
     if (!CreateDirectoryW(stage.c_str(), nullptr)) return 13;
     const auto logPath = base / L"Free Magic Lab Update.log";
-    if (quiet) return static_cast<int>(install_bundle(stage, logPath));
-    const auto installedApp = base / L"Free Magic A1843" / L"FreeMagic.exe";
-    if (regular_file(installedApp)) progress.relaunch = desktop_relaunch_plan();
+    if (quiet || driverOperation) return static_cast<int>(install_bundle(stage, logPath, request));
+    if (mode != SetupMode::user && machineInstall) progress.relaunch = desktop_relaunch_plan();
 
     bool completionDisplayed = false;
     try {
-        progress.work = std::async(std::launch::async, [&] { return install_bundle(stage, logPath, &progress.stage); });
+        progress.work = std::async(std::launch::async, [&] { return install_bundle(stage, logPath, request, &progress.stage); });
     } catch (...) {
-        progress.result = install_bundle(stage, logPath);
+        progress.result = install_bundle(stage, logPath, request);
     }
     if (progress.work.valid()) {
         TASKDIALOGCONFIG dialog{sizeof(dialog)};
